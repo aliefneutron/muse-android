@@ -131,6 +131,12 @@ berlisensi Apache-2.0. Lihat NOTICE. Tidak berafiliasi dengan Proton.
 
 ## Status validasi
 
+Versi 0.6.6 memperbaiki antrean proxy antar-slot dan menolak fallback diam-diam
+ke koneksi biasa ketika proxy akun gagal disiapkan. Pesan error tidak menampilkan
+kredensial proxy. Ini tidak menjamin pemulihan gangguan atau pembatasan akses di
+layanan Muse. Menu versi ini adalah Akun, Setting, Profil; VPN ada di Profil.
+
+
 Versi 0.6.5 memperbaiki pengalihan/popup Google Webshare melalui Custom Tabs dan
 menambahkan pengambilan URL baru dari clipboard saat kembali. Pengujian tetap
 memisahkan kebijakan navigasi dari pengujian login Google asli di HP.

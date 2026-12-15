@@ -55,8 +55,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
-import androidx.webkit.ProxyConfig
-import androidx.webkit.ProxyController
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
@@ -186,9 +184,10 @@ class AccountWebActivity : AppCompatActivity() {
         }
     }
 
+    private val proxyOwner = Any()
+    private var proxyFailureShown = false
+
     companion object {
-        @Volatile
-        private var appliedProxyRule: String? = null
 
         private const val QUOTA_HOOK_INIT_SCRIPT = """
             (() => {
@@ -1123,12 +1122,6 @@ class AccountWebActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        val proxyRaw = currentSpec?.proxyUrl?.trim()?.trimEnd('/').orEmpty()
-        if (proxyRaw.isNotEmpty() && appliedProxyRule != proxyRaw) {
-            applyAndroidProxyIfNeeded(proxyRaw) {}
-        } else if (proxyRaw.isEmpty() && appliedProxyRule != null) {
-            applyAndroidProxyIfNeeded(null) {}
-        }
         mainWebView?.onResume()
         popupWebView?.onResume()
         if (mainInputEnabled) currentSpec?.let(::startIdentityProbeLoop)
@@ -1440,6 +1433,8 @@ class AccountWebActivity : AppCompatActivity() {
         currentSpec = spec
         activeSessionGeneration.incrementAndGet()
         mainInputEnabled = false
+        proxyFailureShown = false
+        refreshBtn.isEnabled = false
         backBtn.text = AccountSessionLanguage.text("← 账号", "← Accounts")
         refreshBtn.text = AccountSessionLanguage.text("刷新", "Refresh")
         closePopupBtn.text = AccountSessionLanguage.text("关闭认证", "Close")
@@ -1510,6 +1505,9 @@ class AccountWebActivity : AppCompatActivity() {
                     if (view === mainWebView && currentSpec === spec && request.isForMainFrame) {
                         mainLoadFailed = true
                         committedAuthority = null
+                        if (!spec.proxyUrl.isNullOrBlank()) {
+                            failProxySession(spec, "Koneksi Muse melalui proxy gagal (kode ${error.errorCode}). Periksa proxy, autentikasi, dan jaringan; lalu buka ulang akun.")
+                        }
                     }
                 }
 
@@ -1517,6 +1515,9 @@ class AccountWebActivity : AppCompatActivity() {
                     if (view === mainWebView && currentSpec === spec && request.isForMainFrame) {
                         mainLoadFailed = true
                         committedAuthority = null
+                        if (!spec.proxyUrl.isNullOrBlank() && errorResponse.statusCode in setOf(407, 502)) {
+                            failProxySession(spec, "Koneksi melalui proxy ditolak (HTTP ${errorResponse.statusCode}). Periksa username/password dan status proxy.")
+                        }
                     }
                 }
 
@@ -1671,8 +1672,13 @@ class AccountWebActivity : AppCompatActivity() {
                 ),
             )
             val restoredUrl = cached?.url
-            applyAndroidProxyIfNeeded(spec.proxyUrl) {
-                if (isDestroyed || isFinishing || currentSpec !== spec) return@applyAndroidProxyIfNeeded
+            WorkspaceSessionProxy.acquire(proxyOwner, spec.proxyUrl) { error ->
+                if (isDestroyed || isFinishing || currentSpec !== spec) return@acquire
+                if (error != null) {
+                    failProxySession(spec, error)
+                    return@acquire
+                }
+                refreshBtn.isEnabled = true
                 if (restoredUrl == null) {
                     created.loadUrl(spec.entryUrl)
                 } else {
@@ -1699,62 +1705,15 @@ class AccountWebActivity : AppCompatActivity() {
         }
     }
 
-    private fun isSupportedAndroidProxyRule(rule: String): Boolean {
-        if (rule.isEmpty() || rule.any { it.isWhitespace() } || rule.contains('@')) {
-            return false
-        }
-        val lower = rule.lowercase()
-        return lower.startsWith("http://") ||
-            lower.startsWith("https://") ||
-            lower.startsWith("socks://") ||
-            lower.startsWith("socks4://") ||
-            lower.startsWith("socks5://")
-    }
+    private fun clearAndroidProxyOverride() = WorkspaceSessionProxy.release(proxyOwner)
 
-    private fun applyAndroidProxyIfNeeded(proxyUrl: String?, onReady: () -> Unit) {
-        val cleaned = proxyUrl?.trim()?.trimEnd('/').orEmpty()
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
-            onReady()
-            return
-        }
-        val executor = java.util.concurrent.Executor { r -> uiHandler.post(r) }
-        try {
-            if (isSupportedAndroidProxyRule(cleaned)) {
-                if (appliedProxyRule == cleaned) {
-                    onReady()
-                    return
-                }
-                val cfg = ProxyConfig.Builder()
-                    .addProxyRule(cleaned)
-                    .addBypassRule("localhost")
-                    .addBypassRule("127.0.0.1")
-                    .addBypassRule("[::1]")
-                    .addBypassRule("tauri.localhost")
-                    .addBypassRule("*.localhost")
-                    .build()
-                appliedProxyRule = cleaned
-                ProxyController.getInstance().setProxyOverride(cfg, executor) { onReady() }
-            } else if (appliedProxyRule != null) {
-                appliedProxyRule = null
-                ProxyController.getInstance().clearProxyOverride(executor) { onReady() }
-            } else {
-                onReady()
-            }
-        } catch (_: Throwable) {
-            appliedProxyRule = null
-            onReady()
-        }
-    }
-
-    private fun clearAndroidProxyOverride() {
-        if (appliedProxyRule == null || !WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
-            return
-        }
-        appliedProxyRule = null
-        try {
-            ProxyController.getInstance().clearProxyOverride({ it.run() }, {})
-        } catch (_: Throwable) {
-        }
+    private fun failProxySession(spec: AndroidAccountSessionSpec, message: String) {
+        if (currentSpec !== spec || proxyFailureShown || isFinishing || isDestroyed) return
+        proxyFailureShown = true
+        mainWebView?.stopLoading()
+        AccountSessionCoordinator.emitSessionFailed(spec.switchSeq, spec.viewInstanceId, message)
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+        closeAndFinishFromManager()
     }
 
     private fun ownsMainView(view: WebView, spec: AndroidAccountSessionSpec) =

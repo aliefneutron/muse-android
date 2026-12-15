@@ -12,7 +12,7 @@ export function workspaceNotice(language: string): string {
     <strong>${APP_NAME}</strong>
     <p class="workspace-creator">Created by ${APP_OWNER}</p>
     <p>${id
-      ? "Buka menu Saya → VPN WireGuard untuk login Proton, mengimpor unduhan konfigurasi secara otomatis, dan menyambungkan VPN di aplikasi ini. Kosongkan proxy akun saat menggunakan VPN. Semua akun memakai koneksi dan IP keluar yang sama; sesi login setiap akun tetap terpisah."
+      ? "Buka menu Profil → VPN WireGuard untuk login Proton, mengimpor unduhan konfigurasi secara otomatis, dan menyambungkan VPN di aplikasi ini. Kosongkan proxy akun saat menggunakan VPN. Semua akun memakai koneksi dan IP keluar yang sama; sesi login setiap akun tetap terpisah."
       : "Open Me / VPN WireGuard to import your Proton configuration and connect. Keep account proxies empty to use the VPN. All slots in this APK share the connection while keeping separate login sessions."}</p>
     <p>${id
       ? "Aplikasi ini tidak menyediakan server VPN. Periksa IP dan negara di layar VPN; akses regional Muse tetap perlu diuji. Tidak berafiliasi dengan Meta atau Proton. Login ulang mungkin diperlukan saat sesi kedaluwarsa."

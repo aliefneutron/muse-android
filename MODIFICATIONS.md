@@ -97,3 +97,13 @@ agar identik. APK di-align ulang dan ditandatangani dengan kunci debug uji.
 - Tombol Ambil URL disediakan untuk mengambil salinan secara eksplisit. Login
   email dan penangkapan Copy URL pada WebView tetap tersedia.
 - Pesan kesalahan jaringan/sertifikat tidak ditimpa oleh pesan halaman selesai.
+
+
+## 0.6.6 — Proxy session correction (Alief Neutron)
+
+- Serialize process-wide Android WebView proxy changes and associate releases with the owning Activity; obsolete callbacks cannot load another slot.
+- Block loading and show a credential-free error when configured proxy resolution, bridge setup, or WebView proxy application fails. Main-page connection failures through a configured proxy also return an error to the manager.
+- Disable Refresh until route setup completes. An uncertain timed-out WebView operation requires an app restart rather than overlapping another override.
+- Keep UUID profiles, cookies, VPN settings, and simplified account menus intact.
+- Restore the Tauri development port to 1420 with a strict port and local binding by default.
+- Add native regression tests for late destruction, concurrent switches, switching to direct routing, failed setup, closed slots, and synchronous backend exceptions.

@@ -18488,14 +18488,31 @@ impl SessionManager {
       .timezone
       .as_deref()
       .map(platform::build_timezone_override_init_js);
-    let resolved_mobile_proxy = {
+    let mobile_proxy_result = {
       let locked = self.inner.lock().await;
-      Self::resolve_account_effective_proxy(&locked.store, &account)
-        .ok()
-        .flatten()
-    }
-    .and_then(|upstream| crate::proxy_bridge::resolve_local_http_proxy(&upstream).ok())
-    .map(|u| platform::format_account_proxy(&u));
+      let configured = account.proxy_url.as_deref().is_some_and(|v| !v.trim().is_empty())
+        || account.proxy_pool_id.as_deref().is_some_and(|v| !v.trim().is_empty());
+      Self::resolve_account_effective_proxy(&locked.store, &account).and_then(|upstream| {
+        match upstream {
+          Some(upstream) => crate::proxy_bridge::resolve_local_http_proxy(&upstream)
+            .map(|u| Some(platform::format_account_proxy(&u))),
+          None if configured => Err("Configured proxy has no usable route".to_string()),
+          None => Ok(None),
+        }
+      })
+    };
+    let resolved_mobile_proxy = match mobile_proxy_result {
+      Ok(proxy) => proxy,
+      Err(_) => {
+        // Do not expose credentials embedded in parser/bridge errors, or fall back to direct.
+        let mut locked = self.inner.lock().await;
+        if self.current_seq.load(Ordering::SeqCst) == expected_seq {
+          locked.active_slot = None;
+          locked.notice = Some("Proxy akun gagal disiapkan. Periksa alamat, kredensial, dan node proxy. Akun tidak dibuka melalui koneksi lain.".to_string());
+        }
+        return Ok(Self::snapshot_from_locked(&locked));
+      }
+    };
     let payload = crate::platform::mobile::OpenMobileAccountPayload {
       provider_id: account.provider_id.as_str().to_string(),
       provider_name: spec.info.short_name,
