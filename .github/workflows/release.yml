@@ -63,6 +63,7 @@ jobs:
           workspaces: ./src-tauri -> target
       - run: npm ci
       - run: npm run tauri -- android init --ci --skip-targets-install
+      - run: node scripts/prepare-wg-android.mjs
       - name: Build debug APK
         if: inputs.variant == 'debug'
         run: |
