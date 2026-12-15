@@ -1,0 +1,9 @@
+# Generated from APP_COMMANDS; added by Alief Neutron, 2026. Apache-2.0.
+[[permission]]
+identifier = "allow-open-workspace-vpn"
+description = "Open the native VPN screen from the local manager."
+commands.allow = ["open_workspace_vpn"]
+
+[[permission]]
+identifier = "deny-open-workspace-vpn"
+commands.deny = ["open_workspace_vpn"]

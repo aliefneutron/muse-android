@@ -1,0 +1,8 @@
+# Generated from APP_COMMANDS. Copyright 2026 Alief Neutron. Apache-2.0.
+[[permission]]
+identifier = "allow-open-workspace-webshare"
+commands.allow = ["open_workspace_webshare"]
+
+[[permission]]
+identifier = "deny-open-workspace-webshare"
+commands.deny = ["open_workspace_webshare"]

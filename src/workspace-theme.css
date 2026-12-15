@@ -1,0 +1,163 @@
+/* Copyright 2026 Alief Neutron. Apache-2.0. Palette from the faceted bat logo. */
+:root {
+  color-scheme: light;
+  --rail-bg: #f0ebfa;
+  --rail-hover: #e8dff8;
+  --rail-active: #e3d4fa;
+  --list-bg: #ffffff;
+  --stage-bg: #f7f3fc;
+  --card-hover: #f4eefc;
+  --card-active: #ede2fc;
+  --card-active-border: #b994ed;
+  --border: #e6ddef;
+  --border-strong: #ccb9e3;
+  --text-main: #241a37;
+  --text-sub: #645674;
+  --text-muted: #786886;
+  --primary: #7134cd;
+  --primary-hover: #5c26ac;
+  --primary-soft: rgba(113, 52, 205, .11);
+  --brand-accent: #7134cd;
+  --brand-action: #7134cd;
+  --brand-cyan: #087e93;
+  --brand-magenta: #b42b9b;
+  --brand-gradient: linear-gradient(110deg, #087e93, #7134cd 56%, #b42b9b);
+  --brand-button-gradient: linear-gradient(110deg, #7134cd, #9633b3);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --rail-bg: #1a1428;
+  --rail-hover: #302140;
+  --rail-active: #382450;
+  --list-bg: #20192e;
+  --stage-bg: #130f1d;
+  --card-hover: #2b203d;
+  --card-active: #352248;
+  --card-active-border: #8461ab;
+  --border: #3a2b4b;
+  --border-strong: #624d79;
+  --text-main: #f5efff;
+  --text-sub: #c3b3d3;
+  --text-muted: #a392b7;
+  --primary: #c5a4ff;
+  --primary-hover: #decaff;
+  --primary-soft: rgba(197, 164, 255, .15);
+  --brand-accent: #c5a4ff;
+  --brand-cyan: #4de2f1;
+  --brand-magenta: #f29de3;
+  --brand-gradient: linear-gradient(110deg, #4de2f1, #b48aff 56%, #ed8bdf);
+}
+
+.desktop-shell.wx-desktop,
+:root[data-theme="dark"] .desktop-shell.wx-desktop {
+  --wx-rail-bg: var(--rail-bg);
+  --wx-rail-icon: var(--text-sub);
+  --wx-rail-hover: var(--rail-hover);
+  --wx-rail-hover-text: var(--text-main);
+  --wx-rail-active: var(--primary);
+  --wx-rail-divider: var(--border);
+  --wx-list-bg: var(--list-bg);
+  --wx-list-hover: var(--card-hover);
+  --wx-list-active: var(--card-active);
+  --wx-stage-bg: var(--stage-bg);
+  --wx-header-bg: var(--list-bg);
+  --wx-drawer-bg: var(--list-bg);
+  --wx-composer-bg: var(--list-bg);
+  --wx-card-bg: var(--list-bg);
+  --wx-input-bg: var(--stage-bg);
+  --wx-border: var(--border);
+  --wx-bubble-user: var(--card-active);
+  --wx-bubble-user-text: var(--text-main);
+  --wx-bubble-ai: var(--list-bg);
+  --wx-accent: var(--brand-accent);
+  --wx-accent-hover: var(--primary-hover);
+  --wx-text: var(--text-main);
+  --wx-text-sub: var(--text-sub);
+  --wx-text-muted: var(--text-muted);
+}
+
+.wx-mobile,
+:root[data-theme="dark"] .wx-mobile {
+  --wx-mob-bg: var(--stage-bg);
+  --wx-mob-bar: var(--list-bg);
+  --wx-mob-surface: var(--list-bg);
+  --wx-mob-hover: var(--card-hover);
+  --wx-mob-active: var(--card-active);
+  --wx-mob-divider: var(--border);
+  --wx-mob-search-bg: var(--stage-bg);
+  --wx-mob-text: var(--text-main);
+  --wx-mob-sub: var(--text-sub);
+  --wx-mob-muted: var(--text-muted);
+  --wx-mob-accent: var(--brand-accent);
+  --wx-mob-bubble-user: var(--card-active);
+  --wx-mob-bubble-user-text: var(--text-main);
+  --wx-mob-bubble-ai: var(--list-bg);
+  --wx-mob-composer-bg: var(--list-bg);
+  --wx-accent-hover: var(--primary-hover);
+  --wx-card-bg: var(--list-bg);
+  --wx-input-bg: var(--stage-bg);
+  --wx-header-bg: var(--list-bg);
+}
+
+.wx-mobile .mobile-im-header { position: relative; }
+.wx-mobile .mobile-im-header::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: var(--brand-gradient);
+}
+.wx-mobile .me-profile-card {
+  margin: 12px; padding: 20px 16px; border-radius: 20px;
+  border: 1px solid var(--border); background: var(--list-bg);
+  box-shadow: 0 5px 20px rgba(81, 38, 137, .08);
+}
+.wx-mobile .me-profile-logo { border-radius: 15px; border: 1px solid var(--border); }
+.me-profile-credit, .workspace-creator {
+  color: var(--text-sub); font-size: 12px; margin-top: 4px; line-height: 1.5;
+}
+.wx-mobile .me-section {
+  margin: 0 12px; border: 1px solid var(--border); border-radius: 16px; overflow: hidden;
+}
+.me-theme-cell { padding: 16px; }
+.me-theme-label { display: block; color: var(--text-main); font-weight: 600; margin-bottom: 12px; }
+.workspace-theme-picker { display: flex; gap: 8px; }
+.workspace-theme-option {
+  display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 10px 6px; border-radius: 11px;
+  border: 1px solid var(--border-strong); background: var(--stage-bg);
+  color: var(--text-main); cursor: pointer; font: inherit;
+}
+.workspace-theme-option.selected {
+  background: var(--brand-button-gradient); color: #fff; border-color: var(--brand-action);
+  box-shadow: 0 3px 10px rgba(113, 52, 205, .22);
+}
+.workspace-theme-option svg { width: 17px; height: 17px; flex-shrink: 0; }
+.workspace-theme-option:focus-visible, button:focus-visible { outline: 2px solid var(--brand-cyan); outline-offset: 3px; }
+.wx-mobile .mobile-quick-menu { background: var(--list-bg); border: 1px solid var(--border); }
+.wx-mobile .mobile-quick-item { color: var(--text-main); }
+.wx-mobile .mobile-quick-item + .mobile-quick-item { border-color: var(--border); }
+.wx-mobile .mobile-nav-item.active { color: var(--primary); }
+.wx-mobile .mobile-bottom-nav { background: var(--list-bg); }
+.btn.primary, .icon-btn.primary, .wx-pill-btn.primary,
+.wx-mobile .btn.primary, .wx-mobile .group-send-btn.primary,
+.wx-desktop .group-send-btn, .wx-chat-filter-bar.is-mobile .wx-chat-filter-pill.active {
+  background: var(--brand-button-gradient); color: #fff; border-color: var(--brand-action);
+}
+.wx-brand-tag.group, .wx-brand-tag.proto, .wx-stage-mode-pill.webview,
+.wx-stage-mode-pill.proto, .wx-pane-toggle-btn.active, .wx-desktop .group-target-chip.active {
+  background: var(--primary-soft); color: var(--primary); border-color: var(--card-active-border);
+}
+.wx-online-pip, .wx-presence-dot.online, .wx-hdr-presence.online { background: var(--online); }
+.dash-kpi-card.ok .dash-kpi-val, .dash-status-pill.ok { color: var(--online); }
+.wx-mobile .account-row, :root[data-theme="dark"] .account-row {
+  background: var(--list-bg); border-color: var(--border);
+}
+.wx-mobile .account-row.active, :root[data-theme="dark"] .account-row.active {
+  background: var(--card-active); border-color: var(--card-active-border);
+}
+.wx-desktop .chat-user-avatar { background: var(--brand-action); color: #fff; }
+.btn.primary:hover, .icon-btn.primary:hover, .wx-pill-btn.primary:hover,
+.wx-mobile .btn.primary:hover, .wx-mobile .group-send-btn.primary:hover,
+.wx-desktop .group-send-btn:hover:not(:disabled) {
+  background: linear-gradient(110deg, #5c26ac, #7c2994); color: #fff;
+  border-color: var(--brand-action);
+}

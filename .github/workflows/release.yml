@@ -1,0 +1,98 @@
+# Modified by Alief Neutron, 2026: fork-specific Android builds. Apache-2.0.
+name: Muse Workspace Android
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: APK build type
+        type: choice
+        options: [debug, release]
+        default: debug
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
+  android:
+    if: github.event_name == 'workflow_dispatch'
+    needs: frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      NDK_VERSION: 28.2.13676358
+      BUILD_TOOLS: 37.0.0
+      APK_VARIANT: ${{ inputs.variant }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Android tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "platforms;android-37.0" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+      - run: npm ci
+      - run: npm run tauri -- android init --ci --skip-targets-install
+      - name: Build debug APK
+        if: inputs.variant == 'debug'
+        run: |
+          npm run tauri -- android build --debug --apk --ci --config src-tauri/tauri.android.conf.json
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/debug/*.apk "$RUNNER_TEMP/muse-workspace-debug.apk"
+      - name: Build release APK
+        if: inputs.variant == 'release'
+        run: npm run tauri -- android build --apk --ci --config src-tauri/tauri.android.conf.json
+      - name: Sign release APK with your own key
+        if: inputs.variant == 'release'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          umask 077
+          : "${ANDROID_KEYSTORE_BASE64:?Configure your own release keystore first}"
+          keystore="$RUNNER_TEMP/muse-workspace.keystore"
+          trap 'rm -f "$keystore"' EXIT
+          printf %s "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign \
+            --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "$RUNNER_TEMP/muse-workspace-release.apk" \
+            src-tauri/gen/android/app/build/outputs/apk/universal/release/*-unsigned.apk
+      - name: Verify signature
+        run: '"$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify "$RUNNER_TEMP/muse-workspace-$APK_VARIANT.apk"'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: muse-workspace-android-${{ inputs.variant }}
+          path: ${{ runner.temp }}/muse-workspace-*.apk
+          if-no-files-found: error

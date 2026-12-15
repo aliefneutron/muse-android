@@ -1,0 +1,25 @@
+Muse Workspace
+Copyright 2026 Alief Neutron — modifications and additions.
+
+Derived from Multi-Agent Account Manager (Diehao), version v0.5.0.
+Copyright 2026 ldjx7.
+Upstream: https://github.com/ldjx7/multi-agent-account-manager
+Base commit: 567e7635519c7422551a7db1fca097a3830c3a45
+
+This distribution retains the Apache License, Version 2.0 in LICENSE.
+Modifications and new files by Alief Neutron are also under Apache-2.0.
+Existing third-party licenses, attribution, and copyright notices are retained.
+This project is not affiliated with Meta, Muse, or the upstream authors.
+The Muse and Meta names belong to their respective owners.
+
+Modified files and the scope of changes are listed in MODIFICATIONS.md.
+
+WireGuard Android tunnel library 1.0.20260102
+Copyright 2017-2025 WireGuard LLC. All Rights Reserved.
+https://git.zx2c4.com/wireguard-android/
+Apache License, Version 2.0. License text retained in LICENSE.
+WireGuard is a registered trademark of Jason A. Donenfeld.
+Proton VPN is a third-party service; this independent client is not affiliated
+with or endorsed by Proton. Users import their own authorized configuration.
+The Webshare dashboard is a third-party service and is not affiliated with or
+endorsing this application. Users manage their own Webshare accounts and plans.

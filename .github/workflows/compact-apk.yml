@@ -1,0 +1,46 @@
+# Copyright 2026 Alief Neutron. Licensed under Apache-2.0.
+name: Compact test APK
+on:
+  push:
+    paths: ['.github/workflows/compact-apk.yml', 'scripts/compact-apk.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NDK_VERSION: 28.2.13676358
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Download successful universal debug APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 49122990988 --repo "$GITHUB_REPOSITORY" --name muse-workspace-android-debug --dir download
+      - name: Install stripping and signing tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "build-tools;36.0.0"'
+      - name: Remove native debug symbols and verify application content
+        run: python3 scripts/compact-apk.py
+      - name: Align and sign test APK
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -P 16 -f 4 compact-unsigned.apk aligned.apk
+          keytool -genkeypair -keystore test.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks test.keystore --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out Muse-Workspace-Alief-Neutron-debug.apk aligned.apk
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 Muse-Workspace-Alief-Neutron-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs Muse-Workspace-Alief-Neutron-debug.apk
+          sha256sum Muse-Workspace-Alief-Neutron-debug.apk > Muse-Workspace-Alief-Neutron-debug.apk.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: muse-workspace-compact-test-apk
+          path: |
+            Muse-Workspace-Alief-Neutron-debug.apk
+            Muse-Workspace-Alief-Neutron-debug.apk.sha256
+          if-no-files-found: error

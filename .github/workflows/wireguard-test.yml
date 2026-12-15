@@ -1,0 +1,87 @@
+# Copyright 2026 Alief Neutron. Licensed under Apache-2.0.
+name: WireGuard Android test APK
+on:
+  push:
+    paths:
+      - '.github/workflows/wireguard-test.yml'
+      - 'src-tauri/**'
+      - 'src/**'
+      - 'public/**'
+      - 'scripts/prepare-wg-android.mjs'
+      - 'scripts/signing/**'
+      - 'scripts/test-proton-download.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      NDK_VERSION: 28.2.13676358
+      BUILD_TOOLS: 37.0.0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_DEV_STRIP: debuginfo
+      APK_NAME: Muse-Workspace-0.6.5-Google-Login-Fix-arm64-test.apk
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Android tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "platforms;android-37.0" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+      - run: npm ci
+      - run: npm run test:proton-sync
+      - run: npm run tauri -- android init --ci --skip-targets-install
+      - name: Create explicit debug signing key
+        run: |
+          key_path="$RUNNER_TEMP/muse-workspace-debug.keystore"
+          keytool -genkeypair -keystore "$key_path" -storepass android -keypass android \
+            -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
+          echo "WORKSPACE_DEBUG_KEYSTORE=$key_path" >> "$GITHUB_ENV"
+      - run: node scripts/prepare-wg-android.mjs
+      - name: Build ARM64 test APK
+        run: npm run tauri -- android build --debug --target aarch64 --apk --ci --config src-tauri/tauri.android.conf.json
+      - name: Test native configuration policy
+        working-directory: src-tauri/gen/android
+        run: ./gradlew :tauri-plugin-account-session:testDebugUnitTest
+      - name: Verify and package APK
+        run: |
+          mapfile -t apks < <(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' -path '*debug*')
+          test "${#apks[@]}" -eq 1
+          mkdir -p "$RUNNER_TEMP/apk"
+          cp "${apks[0]}" "$RUNNER_TEMP/apk/$APK_NAME"
+          # Only the public certificate is in Git; the backup is decryptable locally.
+          openssl cms -encrypt -binary -aes256 -in "$WORKSPACE_DEBUG_KEYSTORE" \
+            -outform DER -out "$RUNNER_TEMP/apk/test-signing-key.p7m" scripts/signing/test-key-backup.crt
+          cd "$RUNNER_TEMP/apk"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose --print-certs *.apk
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt" dump badging *.apk | head -n 5
+          sha256sum *.apk > "$APK_NAME.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: muse-workspace-wireguard-arm64-test
+          path: ${{ runner.temp }}/apk/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: wireguard-unit-test-results
+          path: src-tauri/plugins/account-session/android/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: ignore
