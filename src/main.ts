@@ -1,6 +1,5 @@
 // Modified by Alief Neutron, 2026: fork branding, Indonesian menus, shared VPN guide. Apache-2.0.
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { invoke, listen } from "./tauri-bridge";
 import { escapeHtml, getLanguage, setLanguage, t, tHtml } from "./i18n";
 import { APP_NAME, APP_OWNER, workspaceNotice } from "./brand";
 import "./styles.css";
@@ -676,7 +675,6 @@ const EXTERNAL_AGENT_PRESETS: Array<{
 const ICON_REFRESH = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>`;
 const ICON_EDIT = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
 const ICON_TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
-const ICON_USER_PLUS = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>`;
 const ICON_UPDATE = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
 const ICON_SETTINGS = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
 const ICON_THEME_DARK = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
@@ -692,16 +690,15 @@ const ICON_COPY = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" s
 const ICON_SEARCH = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`;
 const ICON_EXPORT = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`;
 const ICON_ACCOUNT = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="10" r="2"/><path d="M5.5 17v-1a3 3 0 0 1 6 0v1M15 9h3M15 13h3M15 17h2"/></svg>`;
-const ICON_CONTACTS = ICON_ACCOUNT;
+const ICON_NAV_SETTINGS = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
+const ICON_NAV_PROFILE = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9.5" r="3"/><path d="M6.8 18.6a6.5 6.5 0 0 1 10.4 0"/></svg>`;
 const ICON_ME = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>`;
 const ICON_PLUS = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
-const ICON_CHAT_BUBBLE = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>`;
-const ICON_CONTACTS_RAIL = ICON_ACCOUNT;
+const ICON_CONTACTS_RAIL = ICON_NAV_SETTINGS;
 const ICON_POOL_RAIL = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M11.5 3a15 15 0 0 0 0 18"/><path d="M12.5 3a15 15 0 0 1 0 18"/></svg>`;
 const ICON_MORE_DOTS = `<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`;
 const ICON_CHEVRON_DOWN = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
 const ICON_CHEVRON_RIGHT = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
-const ICON_COMMUNITY = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M20 14v7h-6"/></svg>`;
 const ICON_WIN_MIN = `<svg width="10" height="10" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.4"><line x1="2" y1="6" x2="10" y2="6"/></svg>`;
 const ICON_WIN_MAX = `<svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2.5" y="2.5" width="7" height="7" rx="0.8"/></svg>`;
 const ICON_WIN_CLOSE = `<svg width="10" height="10" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"/></svg>`;
@@ -748,98 +745,6 @@ function findBestAvailableAccount(
     return rb - ra;
   });
   return candidates[0];
-}
-
-interface GlobalSearchHit {
-  kind: "group" | "direct";
-  groupId?: string;
-  providerId?: string;
-  accountUuid?: string;
-  topicId?: string | null;
-  msgId: string;
-  title: string;
-  badge: string;
-  snippet: string;
-  createdAtMs: number;
-}
-
-function makeSearchSnippet(content: string, queryLower: string): string {
-  const flat = content.replace(/\s+/g, " ").trim();
-  const idx = flat.toLowerCase().indexOf(queryLower);
-  if (idx < 0) return flat.slice(0, 72);
-  const start = Math.max(0, idx - 18);
-  const end = Math.min(flat.length, idx + queryLower.length + 46);
-  return `${start > 0 ? "…" : ""}${flat.slice(start, end)}${end < flat.length ? "…" : ""}`;
-}
-
-function searchAllMessages(state: ManagerSnapshot, rawQuery: string, limit = 24): GlobalSearchHit[] {
-  const q = rawQuery.trim().toLowerCase();
-  if (!q) return [];
-  const hits: GlobalSearchHit[] = [];
-  const provMap = new Map(state.providers.map((p) => [p.id, p]));
-  const accMap = new Map(state.accounts.map((a) => [`${a.providerId}:${a.uuid}`, a]));
-  const extMap = new Map((state.externalAgents ?? []).map((e) => [e.id, e]));
-
-  for (const g of state.groupChats) {
-    for (let i = g.messages.length - 1; i >= 0; i -= 1) {
-      const m = g.messages[i];
-      if (!m.content || !m.content.toLowerCase().includes(q)) continue;
-      hits.push({
-        kind: "group",
-        groupId: g.id,
-        msgId: m.id,
-        title: g.name,
-        badge: m.senderName || (m.role === "user" ? t("我") : t("群聊")),
-        snippet: makeSearchSnippet(m.content, q),
-        createdAtMs: m.createdAtMs,
-      });
-    }
-  }
-
-  for (const dc of state.cueDirectChats ?? []) {
-    const pid = dc.providerId ?? "cue";
-    const acc = accMap.get(`${pid}:${dc.accountUuid}`);
-    const ext = extMap.get(dc.accountUuid);
-    const prov = provMap.get(pid);
-    const title = acc?.alias || ext?.name || dc.accountUuid;
-    const badge = prov?.shortName || pid;
-
-    for (let i = dc.messages.length - 1; i >= 0; i -= 1) {
-      const m = dc.messages[i];
-      if (!m.content || !m.content.toLowerCase().includes(q)) continue;
-      hits.push({
-        kind: "direct",
-        providerId: pid,
-        accountUuid: dc.accountUuid,
-        topicId: null,
-        msgId: m.id,
-        title,
-        badge,
-        snippet: makeSearchSnippet(m.content, q),
-        createdAtMs: m.createdAtMs,
-      });
-    }
-    for (const topic of dc.archivedTopics ?? []) {
-      for (let i = topic.messages.length - 1; i >= 0; i -= 1) {
-        const m = topic.messages[i];
-        if (!m.content || !m.content.toLowerCase().includes(q)) continue;
-        hits.push({
-          kind: "direct",
-          providerId: pid,
-          accountUuid: dc.accountUuid,
-          topicId: topic.id,
-          msgId: m.id,
-          title: `${title} · ${topic.title}`,
-          badge,
-          snippet: makeSearchSnippet(m.content, q),
-          createdAtMs: m.createdAtMs,
-        });
-      }
-    }
-  }
-
-  hits.sort((a, b) => b.createdAtMs - a.createdAtMs);
-  return hits.slice(0, limit);
 }
 
 function collectDashboardAlertItems(state: ManagerSnapshot): Array<{
@@ -1946,44 +1851,6 @@ function showQuotaHoverPopover(stripEl: HTMLElement, fromRerender = false): void
   pop.style.visibility = "visible";
 }
 
-function renderGroupAvatarGrid(
-  state: ManagerSnapshot,
-  group: GroupChatRecord,
-  sizeClass = ""
-): string {
-  const members = group.members.slice(0, 4);
-  if (members.length === 0) {
-    return `<div class="wx-group-grid-empty ${sizeClass}">${tHtml("群")}</div>`;
-  }
-  const cells = members
-    .map((m) => {
-      const meta = resolveMemberMeta(state, m);
-      const avUrl = resolveAccountAvatarUrl(meta.acc);
-      if (avUrl) {
-        return `<span class="wx-gg-cell"><img src="${escapeHtml(avUrl)}" alt="" /></span>`;
-      }
-      const ch = Array.from((meta.alias || "A").trim())[0] || "A";
-      const pid = m.providerId;
-      const tone =
-        pid === "cue"
-          ? "cue"
-          : pid === "hark"
-            ? "hark"
-            : pid === "muse"
-              ? "muse"
-              : pid === "xiaodou"
-                ? "xiaodou"
-                : pid === "dot"
-                  ? "dot"
-                  : pid === "api" || pid === "cli"
-                  ? "ext"
-                  : "default";
-      return `<span class="wx-gg-cell ${tone}">${escapeHtml(ch.toUpperCase())}</span>`;
-    })
-    .join("");
-  return `<div class="wx-group-grid count-${members.length} ${sizeClass}">${cells}</div>`;
-}
-
 async function openCommunityModal(force = false): Promise<void> {
   await setModal({ kind: "community", loading: true, data: null });
   try {
@@ -2023,16 +1890,16 @@ function renderDesktopLeftRail(state: ManagerSnapshot): string {
         ${renderAppLogo("wx-rail-brand-img")}
       </div>
       <nav class="wx-rail-nav" aria-label="${tHtml("主导航")}">
-        <button class="wx-rail-btn ${desktopTab === "chats" ? "active" : ""}" data-desktop-tab="chats" title="${tHtml("消息与对话")}" type="button">
+        <button class="wx-rail-btn ${desktopTab === "chats" ? "active" : ""}" data-desktop-tab="chats" title="Akun" type="button">
           <span class="wx-rail-icon">
-            ${ICON_CHAT_BUBBLE}
+            ${ICON_ACCOUNT}
             ${badgeCount > 0 ? `<span class="wx-badge-dot">${badgeCount > 99 ? "99+" : badgeCount}</span>` : ""}
           </span>
-          <span class="wx-rail-label">${tHtml("消息")}</span>
+          <span class="wx-rail-label">Akun</span>
         </button>
-        <button class="wx-rail-btn ${desktopTab === "contacts" ? "active" : ""}" data-desktop-tab="contacts" title="Account" type="button">
+        <button class="wx-rail-btn ${desktopTab === "contacts" ? "active" : ""}" data-desktop-tab="contacts" title="Setting" type="button">
           <span class="wx-rail-icon">${ICON_CONTACTS_RAIL}</span>
-          <span class="wx-rail-label">Account</span>
+          <span class="wx-rail-label">Setting</span>
         </button>
         <button class="wx-rail-btn ${desktopTab === "pools" ? "active" : ""}" data-desktop-tab="pools" title="${tHtml("代理池路由")}" type="button">
           <span class="wx-rail-icon">${ICON_POOL_RAIL}</span>
@@ -2052,10 +1919,6 @@ function renderDesktopLeftRail(state: ManagerSnapshot): string {
           ${ICON_UPDATE}
           <span>${updateState.result?.hasUpdate ? t("新版") : t("更新")}</span>
           ${updateState.result?.hasUpdate ? `<span class="update-dot" aria-hidden="true"></span>` : ""}
-        </button>
-        <button id="community-btn" class="wx-rail-util-btn" title="${tHtml("加入 AI 交流群 · QQ 1134249277")}" type="button">
-          ${ICON_COMMUNITY}
-          <span>${tHtml("交流群")}</span>
         </button>
         <button id="settings-btn" class="wx-rail-util-btn ${state.globalShortcutError ? "has-warn" : ""}" title="${state.globalShortcutError ? escapeHtml(state.globalShortcutError) : t("托盘常驻与全局快捷键设置")}" type="button">
           ${ICON_SETTINGS}
@@ -2089,11 +1952,6 @@ function renderDesktopQuickMenu(state: ManagerSnapshot): string {
   return `
     <div id="desktop-quick-backdrop" class="wx-plus-backdrop"></div>
     <div class="wx-plus-menu" role="menu">
-      <button class="wx-plus-item" data-desktop-quick-action="create-group" type="button">
-        <span class="wx-plus-icon">${ICON_GROUP}</span>
-        <span>${tHtml("发起多 AI 群聊")}</span>
-      </button>
-      <div class="wx-plus-divider"></div>
       ${enabledProviders
         .map(
           (p) => `
@@ -2108,10 +1966,6 @@ function renderDesktopQuickMenu(state: ManagerSnapshot): string {
       <button class="wx-plus-item" data-desktop-quick-action="custom-provider" type="button">
         <span class="wx-plus-icon">${ICON_PLUS}</span>
         <span>${tHtml("添加自定义 AI 站点")}</span>
-      </button>
-      <button class="wx-plus-item" data-desktop-quick-action="external" type="button">
-        <span class="wx-plus-icon">${ICON_CONTACTS}</span>
-        <span>${tHtml("管理 API / CLI 成员")}</span>
       </button>
       <button class="wx-plus-item" data-desktop-quick-action="proxy-pool" type="button">
         <span class="wx-plus-icon">${ICON_POOL_RAIL}</span>
@@ -2134,14 +1988,6 @@ type ChatFilterPill = {
 
 function buildChatPlatformFilterPills(state: ManagerSnapshot): ChatFilterPill[] {
   const pills: ChatFilterPill[] = [{ id: "all", label: t("全部"), hasUnread: false, hasAlert: false }];
-  if (state.groupChats.length > 0) {
-    pills.push({
-      id: "group",
-      label: t("群聊"),
-      hasUnread: state.groupChats.some((g) => getUnreadCount(unreadKeyForGroup(g.id)) > 0),
-      hasAlert: state.groupChats.some((g) => groupHasNeedsAuth(g)),
-    });
-  }
   const byProvider = new Map<string, AccountRecord[]>();
   for (const acc of state.accounts) {
     const arr = byProvider.get(acc.providerId);
@@ -2162,31 +2008,11 @@ function buildChatPlatformFilterPills(state: ManagerSnapshot): ChatFilterPill[] 
       }),
     });
   }
-  const exts = state.externalAgents ?? [];
-  if (exts.length > 0) {
-    pills.push({
-      id: "external",
-      label: "API/CLI",
-      hasUnread: exts.some((e) =>
-        getUnreadCount(unreadKeyForAccount(e.kind === "openai_api" ? "api" : "cli", e.id)) > 0
-      ),
-      hasAlert: false,
-    });
-  }
   return pills;
 }
 
 function resolveEffectiveChatFilter(pills: ChatFilterPill[]): string {
   return pills.some((p) => p.id === chatPlatformFilter) ? chatPlatformFilter : "all";
-}
-
-function matchesChatFilterForHit(hit: GlobalSearchHit, filter: string): boolean {
-  if (filter === "all") return true;
-  if (filter === "group") return hit.kind === "group";
-  if (filter === "external") {
-    return hit.kind !== "group" && (hit.providerId === "api" || hit.providerId === "cli");
-  }
-  return hit.kind !== "group" && hit.providerId === filter;
 }
 
 function renderChatPlatformFilterBar(state: ManagerSnapshot, variant: "desktop" | "mobile"): string {
@@ -2213,10 +2039,6 @@ function renderChatPlatformFilterBar(state: ManagerSnapshot, variant: "desktop" 
 
 function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
   const providerMap = new Map(state.providers.map((p) => [p.id, p]));
-  const directChatMap = new Map<string, CueDirectChatRecord>();
-  for (const dc of state.cueDirectChats ?? []) {
-    directChatMap.set(`${dc.providerId ?? "cue"}:${dc.accountUuid}`, dc);
-  }
   const q = query.trim().toLowerCase();
   const effectiveFilter = resolveEffectiveChatFilter(buildChatPlatformFilterPills(state));
 
@@ -2231,68 +2053,10 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
 
   const entries: ChatEntry[] = [];
 
-  if (effectiveFilter === "all" || effectiveFilter === "group") {
-    for (const g of state.groupChats) {
-    const memberNames = g.members
-      .map((m) => resolveMemberMeta(state, m).alias)
-      .join(" ");
-    if (
-      q &&
-      !g.name.toLowerCase().includes(q) &&
-      !memberNames.toLowerCase().includes(q)
-    ) {
-      continue;
-    }
-    const lastMsg = g.messages[g.messages.length - 1];
-    const lastTs = lastMsg?.createdAtMs ?? g.createdAtMs;
-    const rawPreview = lastMsg
-      ? lastMsg.content.trim()
-        ? `${lastMsg.senderName || (lastMsg.role === "user" ? t("我") : "AI")}: ${lastMsg.content.trim()}`
-        : lastMsg.media && lastMsg.media.length > 0
-          ? t("{0}: [附件 {1}]", lastMsg.senderName || "AI", lastMsg.media.length)
-          : t("{0} 位成员协同", g.members.length)
-      : t("{0} 个 AI 成员 · 点击进入协同", g.members.length);
-    const active = viewMode === "groups" && state.activeGroupId === g.id;
-    const needsAuth = groupHasNeedsAuth(g);
-    const id = `group:${g.id}`;
-    const pinned = desktopPinnedIds.has(id);
-    const unread = getUnreadCount(unreadKeyForGroup(g.id));
-
-    entries.push({
-      id,
-      pinned,
-      active,
-      orderRank: 0,
-      timeMs: lastTs,
-      html: `
-        <div class="wx-chat-row ${active ? "active" : ""} ${pinned ? "pinned" : ""}" data-select-group-id="${escapeHtml(g.id)}">
-          <div class="wx-chat-avatar wx-group-avatar-wrap">
-            ${renderGroupAvatarGrid(state, g)}
-            ${unread > 0 ? renderUnreadBadgeHtml(unread) : needsAuth ? `<span class="wx-presence-dot offline" title="${tHtml("部分成员需重新认证")}">!</span>` : ""}
-          </div>
-          <div class="wx-chat-body">
-            <div class="wx-chat-top">
-              <span class="wx-chat-name">${escapeHtml(g.name)}</span>
-              <span class="wx-brand-tag group">${tHtml("群({0})", g.members.length)}</span>
-              <span class="wx-chat-time">${escapeHtml(formatShortTime(lastTs))}</span>
-            </div>
-            <div class="wx-chat-sub">
-              <span class="wx-chat-preview">${escapeHtml(rawPreview)}</span>
-              <button class="wx-pin-btn ${pinned ? "pinned" : ""}" data-desktop-pin-id="${escapeHtml(id)}" title="${pinned ? t("取消置顶") : t("置顶会话")}" type="button">${pinned ? t("已置顶") : t("置顶")}</button>
-            </div>
-          </div>
-        </div>
-      `,
-    });
-  }
-  }
-
   for (const acc of state.accounts) {
     if (effectiveFilter !== "all" && effectiveFilter !== acc.providerId) continue;
     const prov = providerMap.get(acc.providerId);
     if (!prov || !prov.enabled) continue;
-    const directChat = directChatMap.get(`${acc.providerId}:${acc.uuid}`);
-    const lastDirect = directChat?.messages[directChat.messages.length - 1];
     const pageError = findAccountPageError(state, acc);
     const quotaState = resolveQuotaState(acc);
     if (
@@ -2309,25 +2073,26 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
     const lightweight = usesNativeDirectStage(acc);
     const presence = resolveAccountPresence(state, acc);
     const sidebarQuota = buildSidebarQuotaSummary(acc, presence, quotaState);
+    const poolSummary = resolveAccountPoolSummary(state, acc);
     const id = `acc:${acc.providerId}:${acc.uuid}`;
     const pinned = desktopPinnedIds.has(id);
     const isAlertSub = presence.state === "offline" || presence.state === "limited";
-    let preview = lightweight ? t("⚡ 轻量原生对话") : t("网页隔离会话");
+    const routeHint = poolSummary
+      ? poolSummary.pinnedNodeName
+        ? `Proxy Pool: ${poolSummary.poolName} · ${poolSummary.pinnedNodeName}`
+        : `Proxy Pool: ${poolSummary.poolName}`
+      : acc.proxyUrl
+        ? "Proxy khusus"
+        : "Sesi web terisolasi";
+    let preview = routeHint;
     if (presence.state === "offline") {
       preview = pageError || t("登录态失效，请重登");
-    } else if (presence.state === "limited" && !lastDirect) {
+    } else if (presence.state === "limited") {
       preview = t("已限额{0}", presence.resetText ? ` · ${presence.resetText}` : "");
-    } else if (lastDirect) {
-      preview = lastDirect.content.trim()
-        ? `${lastDirect.role === "user" ? t("我: ") : ""}${lastDirect.content.trim()}`
-        : t("[附件 {0}]", lastDirect.media?.length ?? 1);
     } else if (!sidebarQuota && acc.quotaText) {
       preview = acc.quotaText;
-    } else if (sidebarQuota) {
-      preview = lightweight ? t("点击开始对话") : t("点击打开会话");
     }
-    const timeMs = lastDirect?.createdAtMs ?? acc.createdAtMs;
-    const timeText = lastDirect ? formatShortTime(lastDirect.createdAtMs) : "";
+    const timeMs = acc.createdAtMs;
     const unread = getUnreadCount(unreadKeyForAccount(acc.providerId, acc.uuid));
 
     entries.push({
@@ -2349,8 +2114,7 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
           <div class="wx-chat-body">
             <div class="wx-chat-top">
               <span class="wx-chat-name">${escapeHtml(acc.alias)}</span>
-              <span class="wx-brand-tag ${lightweight ? "proto" : "web"}">${escapeHtml(prov.shortName)}${lightweight ? t(" ⚡协议") : t(" · 网页")}</span>
-              ${timeText ? `<span class="wx-chat-time">${escapeHtml(timeText)}</span>` : ""}
+              <span class="wx-brand-tag ${lightweight ? "proto" : "web"}">${escapeHtml(prov.shortName)}</span>
             </div>
             <div class="wx-chat-sub">
               <span class="wx-chat-preview ${presence.state === "limited" ? "limited" : isAlertSub ? "warn" : ""}">${escapeHtml(preview)}</span>
@@ -2363,123 +2127,37 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
     });
   }
 
-  for (const ext of state.externalAgents ?? []) {
-    if (effectiveFilter !== "all" && effectiveFilter !== "external") continue;
-    const pid: ProviderId = ext.kind === "openai_api" ? "api" : "cli";
-    if (
-      q &&
-      !ext.name.toLowerCase().includes(q) &&
-      !(ext.model || "").toLowerCase().includes(q) &&
-      !(ext.command || "").toLowerCase().includes(q)
-    ) {
-      continue;
-    }
-    const directChat = directChatMap.get(`${pid}:${ext.id}`);
-    const lastDirect = directChat?.messages[directChat.messages.length - 1];
-    const active =
-      viewMode === "provider" &&
-      state.activeAccount?.providerId === pid &&
-      state.activeAccount?.uuid === ext.id;
-    const id = `ext:${ext.id}`;
-    const pinned = desktopPinnedIds.has(id);
-    const preview = lastDirect?.content.trim()
-      ? `${lastDirect.role === "user" ? t("我: ") : ""}${lastDirect.content.trim()}`
-      : ext.kind === "openai_api"
-        ? ext.model || ext.baseUrl || "OpenAI API"
-        : [ext.command, ...ext.args].join(" ") || t("本地 CLI");
-    const timeMs = lastDirect?.createdAtMs ?? ext.createdAtMs;
-    const timeText = lastDirect ? formatShortTime(lastDirect.createdAtMs) : "";
-
-    entries.push({
-      id,
-      pinned,
-      active,
-      orderRank: 2,
-      timeMs,
-      html: `
-        <div class="wx-chat-row ${active ? "active" : ""} ${pinned ? "pinned" : ""}" data-desktop-ext-id="${escapeHtml(ext.id)}">
-          <div class="wx-chat-avatar wx-ext-avatar">
-            <span>${escapeHtml(Array.from(ext.name.trim())[0] || "A")}</span>
-            ${active ? `<span class="wx-online-pip"></span>` : ""}
-          </div>
-          <div class="wx-chat-body">
-            <div class="wx-chat-top">
-              <span class="wx-chat-name">${escapeHtml(ext.name)}</span>
-              <span class="wx-brand-tag ext">${ext.kind === "openai_api" ? "API" : "CLI"}</span>
-              ${timeText ? `<span class="wx-chat-time">${escapeHtml(timeText)}</span>` : ""}
-            </div>
-            <div class="wx-chat-sub">
-              <span class="wx-chat-preview">${escapeHtml(preview)}</span>
-              <button class="wx-pin-btn ${pinned ? "pinned" : ""}" data-desktop-pin-id="${escapeHtml(id)}" title="${pinned ? t("取消置顶") : t("置顶会话")}" type="button">${pinned ? t("已置顶") : t("置顶")}</button>
-            </div>
-          </div>
-        </div>
-      `,
-    });
-  }
-
   entries.sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
     if (a.orderRank !== b.orderRank) return a.orderRank - b.orderRank;
-    if (a.orderRank === 0) return b.timeMs - a.timeMs;
     return 0;
   });
 
-  const searchHits = q
-    ? searchAllMessages(state, query).filter((h) => matchesChatFilterForHit(h, effectiveFilter))
-    : [];
-  const hitsHtml =
-    searchHits.length > 0
-      ? `
-        <div class="wx-search-hits-section">
-          <div class="wx-search-hits-title">${tHtml("聊天记录 ({0})", searchHits.length)}</div>
-          ${searchHits
-            .map((h) => {
-              const attrs =
-                h.kind === "group"
-                  ? `data-jump-hit-group="${escapeHtml(h.groupId!)}" data-jump-msg-id="${escapeHtml(h.msgId)}"`
-                  : `data-jump-hit-provider="${escapeHtml(h.providerId!)}" data-jump-hit-uuid="${escapeHtml(h.accountUuid!)}" data-jump-hit-topic="${escapeHtml(h.topicId ?? "")}" data-jump-msg-id="${escapeHtml(h.msgId)}"`;
-              return `
-                <button class="wx-search-hit-row" ${attrs} type="button">
-                  <div class="wx-search-hit-top">
-                    <span class="wx-search-hit-name">${escapeHtml(h.title)}</span>
-                    <span class="wx-brand-tag">${escapeHtml(h.badge)}</span>
-                    <span class="wx-chat-time">${escapeHtml(formatShortTime(h.createdAtMs))}</span>
-                  </div>
-                  <div class="wx-search-hit-snippet">${escapeHtml(h.snippet)}</div>
-                </button>
-              `;
-            })
-            .join("")}
-        </div>
-      `
-      : "";
-
-  if (entries.length === 0 && searchHits.length === 0) {
+  if (entries.length === 0) {
     if (effectiveFilter !== "all") {
       const filterProv = providerMap.get(effectiveFilter);
       return `
         <div class="wx-empty-col">
-          <div class="wx-empty-text">${tHtml("当前分类下暂无匹配会话")}</div>
+          <div class="wx-empty-text">Belum ada akun di platform ini</div>
           <div class="wx-empty-actions">
             ${filterProv && filterProv.enabled ? `<button class="wx-pill-btn primary" data-desktop-quick-add="${escapeHtml(filterProv.id)}" type="button">${tHtml("新增 {0} 账号", escapeHtml(filterProv.shortName))}</button>` : ""}
-            <button class="wx-pill-btn ${filterProv && filterProv.enabled ? "" : "primary"}" data-chat-filter="all" type="button">${tHtml("查看全部会话")}</button>
+            <button class="wx-pill-btn ${filterProv && filterProv.enabled ? "" : "primary"}" data-chat-filter="all" type="button">Lihat semua akun</button>
           </div>
         </div>
       `;
     }
+    const firstEnabled = state.providers.find((p) => p.enabled)?.id ?? "muse";
     return `
       <div class="wx-empty-col">
-        <div class="wx-empty-text">${q ? t("未找到匹配的会话或聊天记录") : t("暂无账号或群聊")}</div>
+        <div class="wx-empty-text">${q ? "Tidak ada akun yang cocok" : "Belum ada akun"}</div>
         <div class="wx-empty-actions">
-          <button class="wx-pill-btn primary" data-desktop-quick-action="create-group" type="button">${tHtml("+ 发起群聊")}</button>
-          <button class="wx-pill-btn" data-desktop-quick-add="cue" type="button">${tHtml("+ 添加账号")}</button>
+          <button class="wx-pill-btn primary" data-desktop-quick-add="${escapeHtml(firstEnabled)}" type="button">${tHtml("+ 添加账号")}</button>
         </div>
       </div>
     `;
   }
 
-  return `<div class="wx-chat-list">${entries.map((e) => e.html).join("")}${hitsHtml}</div>`;
+  return `<div class="wx-chat-list">${entries.map((e) => e.html).join("")}</div>`;
 }
 
 function renderDesktopContactsTab(
@@ -2590,104 +2268,6 @@ function renderDesktopContactsTab(
     })
     .join("");
 
-  const extAgents = (state.externalAgents ?? []).filter(
-    (e) =>
-      !q ||
-      e.name.toLowerCase().includes(q) ||
-      (e.model || "").toLowerCase().includes(q) ||
-      (e.command || "").toLowerCase().includes(q)
-  );
-  const extCollapsed = !q && desktopCollapsedGroups.has("ext:all");
-  const extSectionHtml = `
-    <div class="wx-contact-section">
-      <div class="wx-group-head" data-toggle-desktop-group="ext:all">
-        <span class="wx-chevron">${extCollapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN}</span>
-        <span class="wx-group-icon-pill ext">AI</span>
-        <span class="wx-group-title">${tHtml("API / CLI 智能体")}</span>
-        <span class="wx-group-count">${extAgents.length}</span>
-        <button class="wx-group-add-btn" data-desktop-quick-action="external" title="${tHtml("管理 API / CLI")}" type="button">${ICON_EDIT}</button>
-      </div>
-      ${
-        extCollapsed
-          ? ""
-          : `<div class="wx-contact-items">
-              ${
-                extAgents.length === 0
-                  ? `<div class="wx-contact-empty" data-desktop-quick-action="external">${tHtml("点击接入 OpenAI API 或本地 CLI")}</div>`
-                  : extAgents
-                      .map((e) => {
-                        const pid: ProviderId = e.kind === "openai_api" ? "api" : "cli";
-                        const active =
-                          viewMode === "provider" &&
-                          state.activeAccount?.providerId === pid &&
-                          state.activeAccount?.uuid === e.id;
-                        return `
-                          <div class="wx-contact-row ${active ? "active" : ""}" data-desktop-ext-id="${escapeHtml(e.id)}">
-                            <div class="wx-contact-avatar wx-ext-avatar">
-                              <span>${escapeHtml(Array.from(e.name.trim())[0] || "A")}</span>
-                              ${active ? `<span class="wx-online-pip"></span>` : ""}
-                            </div>
-                            <div class="wx-contact-meta">
-                              <div class="wx-contact-name-row">
-                                <span class="wx-contact-name">${escapeHtml(e.name)}</span>
-                                <span class="wx-brand-tag ext">${e.kind === "openai_api" ? "API" : "CLI"}</span>
-                              </div>
-                              <div class="wx-contact-sub">${escapeHtml(e.kind === "openai_api" ? e.model || e.baseUrl : [e.command, ...e.args].join(" "))}</div>
-                            </div>
-                          </div>
-                        `;
-                      })
-                      .join("")
-              }
-            </div>`
-      }
-    </div>
-  `;
-
-  const matchedGroups = state.groupChats.filter(
-    (g) => !q || g.name.toLowerCase().includes(q)
-  );
-  const groupsCollapsed = !q && desktopCollapsedGroups.has("groups:all");
-  const groupsSectionHtml = `
-    <div class="wx-contact-section">
-      <div class="wx-group-head" data-toggle-desktop-group="groups:all">
-        <span class="wx-chevron">${groupsCollapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN}</span>
-        <span class="wx-group-icon-pill group">${ICON_GROUP}</span>
-        <span class="wx-group-title">${tHtml("多 AI 协同群聊")}</span>
-        <span class="wx-group-count">${matchedGroups.length}</span>
-        <button class="wx-group-add-btn" data-desktop-quick-action="create-group" title="${tHtml("发起新群聊")}" type="button">${ICON_PLUS}</button>
-      </div>
-      ${
-        groupsCollapsed
-          ? ""
-          : `<div class="wx-contact-items">
-              ${
-                matchedGroups.length === 0
-                  ? `<div class="wx-contact-empty" data-desktop-quick-action="create-group">${tHtml("点击发起第一个多 AI 群聊")}</div>`
-                  : matchedGroups
-                      .map((g) => {
-                        const active = viewMode === "groups" && state.activeGroupId === g.id;
-                        return `
-                          <div class="wx-contact-row ${active ? "active" : ""}" data-select-group-id="${escapeHtml(g.id)}">
-                            <div class="wx-contact-avatar wx-group-avatar-wrap">
-                              ${renderGroupAvatarGrid(state, g, "mini")}
-                            </div>
-                            <div class="wx-contact-meta">
-                              <div class="wx-contact-name-row">
-                                <span class="wx-contact-name">${escapeHtml(g.name)}</span>
-                              </div>
-                              <div class="wx-contact-sub">${tHtml("{0} 个成员 · {1} 条消息", g.members.length, g.messages.length)}</div>
-                            </div>
-                          </div>
-                        `;
-                      })
-                      .join("")
-              }
-            </div>`
-      }
-    </div>
-  `;
-
   const alertCount = collectDashboardAlertItems(state).length;
   return `
     <div class="wx-contacts-toolbar">
@@ -2699,8 +2279,6 @@ function renderDesktopContactsTab(
     </div>
     <div class="wx-contacts-scroll-body">
       ${sectionsHtml}
-      ${extSectionHtml}
-      ${groupsSectionHtml}
     </div>
   `;
 }
@@ -2815,10 +2393,10 @@ function renderDesktopMiddleColumn(state: ManagerSnapshot, provider: ProviderInf
   }
   const placeholder =
     desktopTab === "chats"
-      ? t("搜索会话、AI 或群聊...")
+      ? "Cari akun..."
       : desktopTab === "contacts"
-        ? t("搜索平台、账号、代理...")
-        : t("搜索代理池或节点...");
+        ? "Cari platform, akun, atau proxy..."
+        : "Cari proxy pool atau node...";
 
   return `
     <section class="middle-column wx-middle-col">
@@ -6245,18 +5823,20 @@ function renderConflictsHtml(state: ManagerSnapshot): string {
 function renderMobileQuickMenu(state: ManagerSnapshot): string {
   if (!mobileQuickMenuOpen) return "";
   const enabledProviders = state.providers.filter((p) => p.enabled);
+  const supportsPool = supportsAccountProxy(state.platform);
   return `
     <div id="mobile-quick-backdrop" class="mobile-quick-backdrop"></div>
     <div class="mobile-quick-menu" role="menu">
-      <button class="mobile-quick-item" data-quick-action="create-group" type="button">${ICON_GROUP}<span>${tHtml("发起群聊")}</span></button>
       ${enabledProviders
         .map(
           (p) =>
             `<button class="mobile-quick-item" data-quick-add-provider="${escapeHtml(p.id)}" type="button">${renderProviderLogo(p, "mobile-quick-logo")}<span>${tHtml("新增 {0} 账号", escapeHtml(p.shortName))}</span></button>`
         )
         .join("")}
-      <button class="mobile-quick-item" data-quick-action="external" type="button">${ICON_USER_PLUS}<span>${tHtml("API / CLI 成员")}</span></button>
-      <button class="mobile-quick-item" data-quick-action="sync" type="button">${ICON_SYNC}<span>${tHtml("多端加密同步")}</span></button>
+      <button class="mobile-quick-item" data-quick-action="custom-provider" type="button">${ICON_PLUS}<span>Situs Web Kustom</span></button>
+      ${supportsPool ? `<button class="mobile-quick-item" data-quick-action="proxy-pool" type="button">${ICON_PROXY_STATUS}<span>Kelola Proxy Pool</span></button>` : ""}
+      ${state.platform === "android" ? `<button class="mobile-quick-item" data-quick-action="vpn" type="button">${ICON_PROXY_STATUS}<span>VPN WireGuard</span></button>` : ""}
+      <button class="mobile-quick-item" data-quick-action="sync" type="button">${ICON_SYNC}<span>Sinkronisasi Akun</span></button>
     </div>
   `;
 }
@@ -6266,9 +5846,6 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
   const q = mobileMessagesQuery.trim().toLowerCase();
   const effectiveFilter = resolveEffectiveChatFilter(buildChatPlatformFilterPills(state));
   const providerMap = new Map(state.providers.map((p) => [p.id, p]));
-  const directChatMap = new Map(
-    (state.cueDirectChats ?? []).map((c) => [`${c.providerId ?? "cue"}:${c.accountUuid}`, c])
-  );
 
   type ImEntry = {
     sortMs: number;
@@ -6276,68 +5853,6 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
     html: string;
   };
   const entries: ImEntry[] = [];
-
-  if (effectiveFilter === "all" || effectiveFilter === "group") {
-    for (const g of state.groupChats) {
-    const memberNames = g.members
-      .map((m) => resolveMemberMeta(state, m).alias)
-      .filter(Boolean)
-      .join(" ");
-    if (
-      q &&
-      !g.name.toLowerCase().includes(q) &&
-      !memberNames.toLowerCase().includes(q)
-    ) {
-      continue;
-    }
-    const active = state.activeGroupId === g.id && viewMode === "groups";
-    const hasNeedsAuth = groupHasNeedsAuth(g);
-    const isStreaming = g.messages.some(
-      (m) => m.status === "queued" || m.status === "sending" || m.status === "streaming"
-    );
-    const lastMsg = g.messages[g.messages.length - 1];
-    const lastSenderName = lastMsg ? resolveGroupMessageSenderName(state, lastMsg) : "";
-    const preview = lastMsg
-      ? lastMsg.status === "needs_auth"
-        ? t("[待授权] {0}", lastSenderName)
-        : lastMsg.role === "user"
-          ? t("我: {0}", lastMsg.content)
-          : lastMsg.status === "queued"
-            ? t("{0}: 排队等待回复…", lastSenderName)
-            : lastMsg.content
-              ? `${lastSenderName}: ${lastMsg.content}`
-              : lastMsg.media && lastMsg.media.length > 0
-                ? t("{0}: [附件 {1}]", lastSenderName, lastMsg.media.length)
-                : t("{0} 正在回复…", lastSenderName)
-      : t("{0} 位成员 · 点击开始群聊", g.members.length);
-    const timeText = lastMsg ? formatShortTime(lastMsg.createdAtMs) : "";
-    const unread = getUnreadCount(unreadKeyForGroup(g.id));
-
-    entries.push({
-      sortMs: lastMsg?.createdAtMs ?? g.createdAtMs,
-      rank: lastMsg ? 0 : 1,
-      html: `
-        <div class="wx-chat-row wx-mob-chat-row ${active ? "active" : ""}" data-select-group-id="${escapeHtml(g.id)}">
-          <div class="wx-chat-avatar wx-group-avatar-wrap">
-            ${renderGroupAvatarGrid(state, g)}
-            ${unread > 0 ? renderUnreadBadgeHtml(unread) : hasNeedsAuth ? `<span class="wx-presence-dot offline" title="${tHtml("部分成员需重新认证")}">!</span>` : ""}
-          </div>
-          <div class="wx-chat-body">
-            <div class="wx-chat-top">
-              <span class="wx-chat-name">${escapeHtml(g.name)}</span>
-              <span class="wx-brand-tag group">${tHtml("群({0})", g.members.length)}</span>
-              ${isStreaming ? `<span class="loading-status-badge">${tHtml("回复中")}</span>` : ""}
-              ${timeText ? `<span class="wx-chat-time">${escapeHtml(timeText)}</span>` : ""}
-            </div>
-            <div class="wx-chat-sub">
-              <span class="wx-chat-preview ${hasNeedsAuth ? "warn" : ""}">${escapeHtml(preview)}</span>
-            </div>
-          </div>
-        </div>
-      `,
-    });
-  }
-  }
 
   for (const acc of state.accounts) {
     if (effectiveFilter !== "all" && effectiveFilter !== acc.providerId) continue;
@@ -6348,47 +5863,40 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
       !acc.alias.toLowerCase().includes(q) &&
       !prov.name.toLowerCase().includes(q) &&
       !prov.shortName.toLowerCase().includes(q) &&
+      !(acc.proxyUrl ?? "").toLowerCase().includes(q) &&
       !(acc.quotaText ?? "").toLowerCase().includes(q)
     ) {
       continue;
     }
-    const directChat = directChatMap.get(`${acc.providerId}:${acc.uuid}`);
-    const lastMsg = directChat?.messages[directChat.messages.length - 1];
     const active = viewMode === "provider" && isSameKey(state.activeAccount, acc);
     const switching = isSameKey(effectiveSwitchingKey(state), acc);
-    const lightweight = usesNativeDirectStage(acc);
     const presence = resolveAccountPresence(state, acc);
     const quotaState = resolveQuotaState(acc);
     const pageError = findAccountPageError(state, acc);
     const isAlertSub = presence.state === "offline" || presence.state === "limited";
     const sidebarQuota = buildSidebarQuotaSummary(acc, presence, quotaState);
-    let preview = lightweight ? t("⚡ 轻量原生对话") : t("网页隔离会话");
+    const poolSummary = resolveAccountPoolSummary(state, acc);
+    const routeHint = poolSummary
+      ? poolSummary.pinnedNodeName
+        ? `Proxy Pool: ${poolSummary.poolName} · ${poolSummary.pinnedNodeName}`
+        : `Proxy Pool: ${poolSummary.poolName}`
+      : acc.proxyUrl
+        ? "Proxy khusus"
+        : "Sesi web terisolasi";
+    let preview = routeHint;
     if (presence.state === "offline") {
       preview = pageError || t("登录态失效，请重登");
-    } else if (presence.state === "limited" && !lastMsg) {
+    } else if (presence.state === "limited") {
       preview = t("已限额{0}", presence.resetText ? ` · ${presence.resetText}` : "");
-    } else if (lastMsg) {
-      preview =
-        lastMsg.role === "user"
-          ? t("我: {0}", lastMsg.content)
-          : lastMsg.content.trim() ||
-            (lastMsg.media && lastMsg.media.length > 0
-              ? t("[附件 {0}]", lastMsg.media.length)
-              : lastMsg.status === "error"
-                ? t("[失败] {0}", lastMsg.error ?? t("发送失败"))
-                : t("正在回复…"));
     } else if (!sidebarQuota && acc.quotaText) {
       preview = acc.quotaText;
-    } else if (sidebarQuota) {
-      preview = lightweight ? t("点击开始对话") : t("点击打开会话");
     }
 
-    const timeText = lastMsg ? formatShortTime(lastMsg.createdAtMs) : "";
     const unread = getUnreadCount(unreadKeyForAccount(acc.providerId, acc.uuid));
 
     entries.push({
-      sortMs: lastMsg?.createdAtMs ?? acc.createdAtMs,
-      rank: lastMsg ? 0 : 2,
+      sortMs: acc.createdAtMs,
+      rank: 2,
       html: `
         <div class="wx-chat-row wx-mob-chat-row ${active ? "active" : ""} ${switching ? "switching" : ""} ${presence.state === "limited" ? "is-limited" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-switch-uuid="${escapeHtml(acc.uuid)}">
           <div class="wx-chat-avatar ${isAlertSub ? "warn" : ""}">
@@ -6402,8 +5910,7 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
           <div class="wx-chat-body">
             <div class="wx-chat-top">
               <span class="wx-chat-name">${escapeHtml(acc.alias)}</span>
-              <span class="wx-brand-tag ${lightweight ? "proto" : "web"}">${escapeHtml(prov.shortName)}${lightweight ? t(" ⚡协议") : t(" · 网页")}</span>
-              ${timeText ? `<span class="wx-chat-time">${escapeHtml(timeText)}</span>` : ""}
+              <span class="wx-brand-tag web">${escapeHtml(prov.shortName)}</span>
             </div>
             <div class="wx-chat-sub">
               <span class="wx-chat-preview ${presence.state === "limited" ? "limited" : isAlertSub ? "warn" : ""}">${escapeHtml(preview)}</span>
@@ -6415,119 +5922,34 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
     });
   }
 
-  for (const ext of state.externalAgents ?? []) {
-    if (effectiveFilter !== "all" && effectiveFilter !== "external") continue;
-    const pid: ProviderId = ext.kind === "openai_api" ? "api" : "cli";
-    if (
-      q &&
-      !ext.name.toLowerCase().includes(q) &&
-      !(ext.model ?? "").toLowerCase().includes(q) &&
-      !(ext.command ?? "").toLowerCase().includes(q)
-    ) {
-      continue;
-    }
-    const directChat = directChatMap.get(`${pid}:${ext.id}`);
-    const lastMsg = directChat?.messages[directChat.messages.length - 1];
-    const preview = lastMsg
-      ? lastMsg.role === "user"
-        ? t("我: {0}", lastMsg.content)
-        : lastMsg.content.trim() ||
-          (lastMsg.status === "error" ? t("[失败] {0}", lastMsg.error ?? t("发送失败")) : t("正在回复…"))
-      : ext.kind === "openai_api"
-        ? ext.model || ext.baseUrl || "OpenAI API"
-        : `${ext.command} ${ext.args.join(" ")}`.trim() || t("本地 CLI");
-    const timeText = lastMsg ? formatShortTime(lastMsg.createdAtMs) : "";
-
-    entries.push({
-      sortMs: lastMsg?.createdAtMs ?? ext.createdAtMs,
-      rank: lastMsg ? 0 : 3,
-      html: `
-        <div class="wx-chat-row wx-mob-chat-row" data-mobile-ext-chat-id="${escapeHtml(ext.id)}">
-          <div class="wx-chat-avatar wx-ext-avatar">
-            <span>${escapeHtml(Array.from(ext.name.trim())[0] || "A")}</span>
-          </div>
-          <div class="wx-chat-body">
-            <div class="wx-chat-top">
-              <span class="wx-chat-name">${escapeHtml(ext.name)}</span>
-              <span class="wx-brand-tag ext">${ext.kind === "openai_api" ? "API" : "CLI"}</span>
-              ${timeText ? `<span class="wx-chat-time">${escapeHtml(timeText)}</span>` : ""}
-            </div>
-            <div class="wx-chat-sub">
-              <span class="wx-chat-preview">${escapeHtml(preview)}</span>
-            </div>
-          </div>
-        </div>
-      `,
-    });
-  }
-
-  entries.sort((a, b) => {
-    if (a.rank !== b.rank) return a.rank - b.rank;
-    if (a.rank === 0) return b.sortMs - a.sortMs;
-    return 0;
-  });
-
-  const mobSearchHits = q
-    ? searchAllMessages(state, mobileMessagesQuery).filter((h) =>
-        matchesChatFilterForHit(h, effectiveFilter)
-      )
-    : [];
-  const mobHitsHtml =
-    mobSearchHits.length > 0
-      ? `
-        <div class="wx-search-hits-section">
-          <div class="wx-search-hits-title">${tHtml("聊天记录 ({0})", mobSearchHits.length)}</div>
-          ${mobSearchHits
-            .map((h) => {
-              const attrs =
-                h.kind === "group"
-                  ? `data-jump-hit-group="${escapeHtml(h.groupId!)}" data-jump-msg-id="${escapeHtml(h.msgId)}"`
-                  : `data-jump-hit-provider="${escapeHtml(h.providerId!)}" data-jump-hit-uuid="${escapeHtml(h.accountUuid!)}" data-jump-hit-topic="${escapeHtml(h.topicId ?? "")}" data-jump-msg-id="${escapeHtml(h.msgId)}"`;
-              return `
-                <button class="wx-search-hit-row" ${attrs} type="button">
-                  <div class="wx-search-hit-top">
-                    <span class="wx-search-hit-name">${escapeHtml(h.title)}</span>
-                    <span class="wx-brand-tag">${escapeHtml(h.badge)}</span>
-                    <span class="wx-chat-time">${escapeHtml(formatShortTime(h.createdAtMs))}</span>
-                  </div>
-                  <div class="wx-search-hit-snippet">${escapeHtml(h.snippet)}</div>
-                </button>
-              `;
-            })
-            .join("")}
-        </div>
-      `
-      : "";
-
   const bodyHtml =
-    entries.length === 0 && mobSearchHits.length === 0
+    entries.length === 0
       ? effectiveFilter !== "all"
         ? (() => {
             const filterProv = providerMap.get(effectiveFilter);
             return `
         <div class="empty-list">
-          <div class="empty-icon-circle">${ICON_GROUP}</div>
-          <div>${tHtml("当前分类下暂无匹配会话")}</div>
-          <div>${q ? t("尝试切换为全部或更换关键词") : t("点击下方按钮切回全部会话")}</div>
+          <div class="empty-icon-circle">${ICON_ACCOUNT}</div>
+          <div>Belum ada akun di platform ini</div>
+          <div>${q ? "Pilih Semua atau coba kata pencarian lain" : "Ketuk tombol di bawah untuk lihat semua akun"}</div>
           <div class="im-empty-actions">
             ${filterProv && filterProv.enabled ? `<button class="btn primary" data-quick-add-provider="${escapeHtml(filterProv.id)}" type="button">${tHtml("新增 {0} 账号", escapeHtml(filterProv.shortName))}</button>` : ""}
-            <button class="btn ${filterProv && filterProv.enabled ? "" : "primary"}" data-chat-filter="all" type="button">${tHtml("查看全部会话")}</button>
+            <button class="btn ${filterProv && filterProv.enabled ? "" : "primary"}" data-chat-filter="all" type="button">Lihat semua akun</button>
           </div>
         </div>
       `;
           })()
         : `
         <div class="empty-list">
-          <div class="empty-icon-circle">${ICON_GROUP}</div>
-          <div>${q ? t("未找到匹配的对话或聊天记录") : t("暂无对话与账号")}</div>
-          <div>${q ? t("换个关键词试试") : t("点击右上角 + 新增 AI 账号或发起多账号群聊")}</div>
+          <div class="empty-icon-circle">${ICON_ACCOUNT}</div>
+          <div>${q ? "Tidak ada akun yang cocok" : "Belum ada akun"}</div>
+          <div>${q ? "Coba kata pencarian lain" : "Ketuk + di pojok kanan atas untuk menambah akun baru"}</div>
           <div class="im-empty-actions">
-            <button id="mobile-goto-contacts-btn" class="btn" type="button">Buka Account</button>
-            <button id="create-group-btn" class="btn primary" type="button">${tHtml("+ 发起群聊")}</button>
+            <button id="mobile-goto-contacts-btn" class="btn primary" type="button">Buka Setting</button>
           </div>
         </div>
       `
-      : `<div class="im-chat-list wx-mob-chat-list">${entries.map((e) => e.html).join("")}${mobHitsHtml}</div>`;
+      : `<div class="im-chat-list wx-mob-chat-list">${entries.map((e) => e.html).join("")}</div>`;
 
   return `
     <div class="mobile-im-header wx-mob-header">
@@ -6539,7 +5961,7 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
     </div>
     <div class="mobile-search-bar wx-mob-search-bar">
       <span class="mobile-search-icon">${ICON_SEARCH}</span>
-      <input id="mobile-messages-search" class="mobile-search-input" type="search" placeholder="${tHtml("搜索对话、账号或群聊")}" value="${escapeHtml(mobileMessagesQuery)}" />
+      <input id="mobile-messages-search" class="mobile-search-input" type="search" placeholder="Cari akun..." value="${escapeHtml(mobileMessagesQuery)}" />
       ${mobileMessagesQuery ? `<button id="mobile-messages-search-clear" class="mini-link-btn" type="button">${tHtml("清空")}</button>` : ""}
     </div>
     ${renderChatPlatformFilterBar(state, "mobile")}
@@ -6554,69 +5976,6 @@ function renderMobileContactsTab(state: ManagerSnapshot): string {
   const forceExpand = query.length > 0;
   const enabledProviders = state.providers.filter((p) => p.enabled);
 
-  const filteredGroups = query
-    ? state.groupChats.filter((g) => g.name.toLowerCase().includes(query))
-    : state.groupChats;
-  const groupsCollapsed = !forceExpand && mobileCollapsedGroups.has("groups");
-  const groupsHtml = `
-    <div class="qq-section">
-      <div class="qq-section-head" data-toggle-qq-group="groups">
-        <span class="qq-chevron ${groupsCollapsed ? "collapsed" : ""}">▾</span>
-        <span class="qq-section-icon">${ICON_GROUP}</span>
-        <span class="qq-section-title">${tHtml("我的群聊")}</span>
-        <span class="qq-section-count">${filteredGroups.length}</span>
-        <button id="create-group-btn" class="qq-head-add-btn" type="button" title="${tHtml("创建群聊")}" aria-label="${tHtml("创建群聊")}">${ICON_PLUS}</button>
-      </div>
-      ${
-        groupsCollapsed
-          ? ""
-          : `<div class="qq-section-body">
-              ${
-                filteredGroups.length === 0
-                  ? `<div class="qq-empty-hint">${query ? t("无匹配群聊") : t("暂无群聊，点击右侧 + 创建")}</div>`
-                  : filteredGroups
-                      .map((g) => {
-                        const active = state.activeGroupId === g.id;
-                        const hasNeedsAuth = groupHasNeedsAuth(g);
-                        const avatarStack = g.members
-                          .slice(0, 3)
-                          .map((m) => {
-                            const meta = resolveMemberMeta(state, m);
-                            return renderMemberAvatarNode(
-                              state,
-                              meta.acc,
-                              meta.alias || t("成员"),
-                              "group-mini-avatar",
-                              meta.ext?.kind
-                            );
-                          })
-                          .join("");
-                        return `
-                          <div class="group-row qq-group-item ${active ? "active" : ""}" data-select-group-id="${escapeHtml(g.id)}">
-                            <div class="group-avatar-stack">
-                              ${avatarStack || `<div class="avatar custom group-mini-avatar">${tHtml("群")}</div>`}
-                            </div>
-                            <div class="group-row-meta">
-                              <div class="group-row-top">
-                                <span class="account-alias">${escapeHtml(g.name)}</span>
-                                <span class="group-count-pill">${tHtml("{0}人", g.members.length)}</span>
-                                ${hasNeedsAuth ? `<span class="quota-warning-badge low">${tHtml("待授权")}</span>` : ""}
-                              </div>
-                            </div>
-                            <div class="row-ops">
-                              <button class="action-icon-btn" data-edit-group-id="${escapeHtml(g.id)}" title="${tHtml("编辑群成员与名称")}" type="button">${ICON_EDIT}</button>
-                              <button class="action-icon-btn danger" data-delete-group-id="${escapeHtml(g.id)}" title="${tHtml("删除群聊")}" type="button">${ICON_TRASH}</button>
-                            </div>
-                          </div>
-                        `;
-                      })
-                      .join("")
-              }
-            </div>`
-      }
-    </div>
-  `;
-
   const providerSectionsHtml = enabledProviders
     .map((p) => {
       const groupKey = `provider:${p.id}`;
@@ -6625,6 +5984,7 @@ function renderMobileContactsTab(state: ManagerSnapshot): string {
         ? allProviderAccs.filter(
             (a) =>
               a.alias.toLowerCase().includes(query) ||
+              (a.proxyUrl ?? "").toLowerCase().includes(query) ||
               (a.quotaText ?? "").toLowerCase().includes(query)
           )
         : allProviderAccs;
@@ -6672,59 +6032,9 @@ function renderMobileContactsTab(state: ManagerSnapshot): string {
     })
     .join("");
 
-  const extAgents = state.externalAgents ?? [];
-  const filteredExts = query
-    ? extAgents.filter(
-        (e) =>
-          e.name.toLowerCase().includes(query) ||
-          (e.model ?? "").toLowerCase().includes(query)
-      )
-    : extAgents;
-  const extCollapsed = !forceExpand && mobileCollapsedGroups.has("external");
-  const extSectionHtml =
-    query && filteredExts.length === 0
-      ? ""
-      : `
-        <div class="qq-section">
-          <div class="qq-section-head" data-toggle-qq-group="external">
-            <span class="qq-chevron ${extCollapsed ? "collapsed" : ""}">▾</span>
-            <span class="qq-section-icon">${ICON_USER_PLUS}</span>
-            <span class="qq-section-title">${tHtml("API / CLI 成员")}</span>
-            <span class="qq-section-count">${filteredExts.length}</span>
-            <button id="manage-external-agents-btn" class="qq-head-manage-btn" type="button">${tHtml("管理")}</button>
-          </div>
-          ${
-            extCollapsed
-              ? ""
-              : `<div class="qq-section-body">
-                  ${
-                    filteredExts.length === 0
-                      ? `<div class="qq-empty-hint">${tHtml("暂无外部成员，点击「管理」添加 OpenAI API")}</div>`
-                      : filteredExts
-                          .map(
-                            (ext) => `
-                            <div class="im-chat-row qq-ext-item" data-mobile-ext-chat-id="${escapeHtml(ext.id)}">
-                              <div class="avatar-wrap">${renderMemberAvatarNode(state, undefined, ext.name, "", ext.kind)}</div>
-                              <div class="im-chat-main">
-                                <div class="im-chat-top">
-                                  <span class="im-chat-name">${escapeHtml(ext.name)}</span>
-                                  <span class="group-count-pill">${ext.kind === "openai_api" ? "API" : "CLI"}</span>
-                                </div>
-                                <div class="im-chat-preview">${escapeHtml(ext.kind === "openai_api" ? `${ext.model} · ${ext.baseUrl}` : `${ext.command} ${ext.args.join(" ")}`.trim())}</div>
-                              </div>
-                            </div>
-                          `
-                          )
-                          .join("")
-                  }
-                </div>`
-          }
-        </div>
-      `;
-
   return `
     <div class="mobile-im-header wx-mob-header">
-      <div class="mobile-im-title">Account</div>
+      <div class="mobile-im-title">Setting</div>
       <div class="mobile-im-header-actions">
         <button id="mobile-quick-menu-btn" class="ghost-icon-btn mobile-plus-btn" type="button" title="${tHtml("快捷菜单")}" aria-label="${tHtml("快捷菜单")}">${ICON_PLUS}</button>
       </div>
@@ -6732,15 +6042,13 @@ function renderMobileContactsTab(state: ManagerSnapshot): string {
     </div>
     <div class="mobile-search-bar wx-mob-search-bar">
       <span class="mobile-search-icon">${ICON_SEARCH}</span>
-      <input id="mobile-contact-search" class="mobile-search-input" type="search" placeholder="${tHtml("搜索账号或群聊")}" value="${escapeHtml(mobileContactQuery)}" />
+      <input id="mobile-contact-search" class="mobile-search-input" type="search" placeholder="Cari akun atau proxy..." value="${escapeHtml(mobileContactQuery)}" />
       ${mobileContactQuery ? `<button id="mobile-contact-search-clear" class="mini-link-btn" type="button">${tHtml("清空")}</button>` : ""}
     </div>
     ${conflictsHtml}
     <div class="mobile-im-scroll">
       <div class="qq-group-list">
-        ${groupsHtml}
         ${providerSectionsHtml}
-        ${extSectionHtml}
       </div>
     </div>
   `;
@@ -6750,11 +6058,10 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
   const hasUpdate = Boolean(updateState.result?.hasUpdate);
   const supportsPool = supportsAccountProxy(state.platform);
   const poolCount = (state.proxyPools ?? []).length;
-  const extCount = (state.externalAgents ?? []).length;
 
   return `
     <div class="mobile-im-header wx-mob-header">
-      <div class="mobile-im-title">${tHtml("我")}</div>
+      <div class="mobile-im-title">Profil</div>
     </div>
     <div class="mobile-im-scroll">
       <div class="me-scroll-content">
@@ -6763,7 +6070,7 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
           <div class="me-profile-meta">
             <div class="me-profile-name">${APP_NAME}</div>
             <div class="me-profile-credit">Created by ${APP_OWNER}</div>
-            <div class="me-profile-sub">${tHtml("{0} 个账号 · {1} 个群聊 · {2} 个 API/CLI", state.accounts.length, state.groupChats.length, extCount)}</div>
+            <div class="me-profile-sub">${state.accounts.length} akun · ${poolCount} proxy pool</div>
           </div>
         </div>
 
@@ -6774,13 +6081,13 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
             <span class="me-cell-sub">Login Proton · Sinkron otomatis · Cek IP</span></span>
             <span class="me-cell-arrow">›</span>
           </button></div>` : ""}
-        <div class="me-section-title">${tHtml("账号与协作")}</div>
+        <div class="me-section-title">Akun & Jaringan</div>
         <div class="me-section">
           <button id="open-dashboard-btn" class="me-cell" type="button">
             <span class="me-cell-icon">${ICON_DASHBOARD}</span>
             <span class="me-cell-main">
-              <span class="me-cell-label">${tHtml("额度与登录态看板")}</span>
-              <span class="me-cell-sub">${tHtml("剩余额度、Cookie 有效期总览与一键切换")}</span>
+              <span class="me-cell-label">Dasbor Kuota & Sesi</span>
+              <span class="me-cell-sub">Pantau sisa kuota, masa berlaku cookie, dan pindah akun cepat</span>
             </span>
             ${collectDashboardAlertItems(state).length > 0 ? `<span class="me-update-badge">${tHtml("{0} 提醒", collectDashboardAlertItems(state).length)}</span>` : ""}
             <span class="me-cell-arrow">›</span>
@@ -6788,44 +6095,10 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
           <button id="open-custom-provider-btn" class="me-cell" type="button">
             <span class="me-cell-icon">${ICON_PLUS}</span>
             <span class="me-cell-main">
-              <span class="me-cell-label">${tHtml("自定义隔离网页站点")}</span>
-              <span class="me-cell-sub">${tHtml("添加 ChatGPT / Claude / Gemini 或任意 AI 网站")}</span>
+              <span class="me-cell-label">Situs Web Terisolasi Kustom</span>
+              <span class="me-cell-sub">Tambahkan ChatGPT / Claude / Gemini atau situs web lain</span>
             </span>
             <span class="me-cell-val">${(state.customProviders ?? []).length}</span>
-            <span class="me-cell-arrow">›</span>
-          </button>
-          <button id="open-prompt-templates-btn" class="me-cell" type="button">
-            <span class="me-cell-icon">${ICON_TEMPLATE}</span>
-            <span class="me-cell-main">
-              <span class="me-cell-label">${tHtml("Prompt 快捷指令模板")}</span>
-              <span class="me-cell-sub">${tHtml("在对话输入 / 快速调用常用提示词")}</span>
-            </span>
-            <span class="me-cell-val">${(state.promptTemplates ?? []).length}</span>
-            <span class="me-cell-arrow">›</span>
-          </button>
-          <button id="sync-btn" class="me-cell" type="button">
-            <span class="me-cell-icon">${ICON_SYNC}</span>
-            <span class="me-cell-main">
-              <span class="me-cell-label">${tHtml("多端加密同步")}</span>
-              <span class="me-cell-sub">${tHtml("局域网 / WebDAV / 文件导入导出")}</span>
-            </span>
-            <span class="me-cell-arrow">›</span>
-          </button>
-          <button id="manage-external-agents-btn" class="me-cell" type="button">
-            <span class="me-cell-icon">${ICON_USER_PLUS}</span>
-            <span class="me-cell-main">
-              <span class="me-cell-label">${tHtml("API / CLI 外部成员")}</span>
-              <span class="me-cell-sub">${tHtml("OpenAI 兼容接口成员管理")}</span>
-            </span>
-            <span class="me-cell-val">${extCount}</span>
-            <span class="me-cell-arrow">›</span>
-          </button>
-          <button id="create-group-btn" class="me-cell" type="button">
-            <span class="me-cell-icon">${ICON_GROUP}</span>
-            <span class="me-cell-main">
-              <span class="me-cell-label">${tHtml("发起多账号群聊")}</span>
-              <span class="me-cell-sub">${tHtml("多模型并行 / 评审 / A2A 接力")}</span>
-            </span>
             <span class="me-cell-arrow">›</span>
           </button>
           ${
@@ -6834,8 +6107,8 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
                 <button id="proxy-pool-btn" class="me-cell" type="button">
                   <span class="me-cell-icon">${ICON_PROXY_STATUS}</span>
                   <span class="me-cell-main">
-                    <span class="me-cell-label">${tHtml("代理池管理")}</span>
-                    <span class="me-cell-sub">${tHtml("为协议请求与账号分配代理池")}</span>
+                    <span class="me-cell-label">Kelola Proxy Pool</span>
+                    <span class="me-cell-sub">Atur proxy berbeda untuk setiap akun</span>
                   </span>
                   <span class="me-cell-val">${poolCount}</span>
                   <span class="me-cell-arrow">›</span>
@@ -6843,15 +6116,23 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
               `
               : ""
           }
+          <button id="sync-btn" class="me-cell" type="button">
+            <span class="me-cell-icon">${ICON_SYNC}</span>
+            <span class="me-cell-main">
+              <span class="me-cell-label">Sinkronisasi Akun</span>
+              <span class="me-cell-sub">LAN / WebDAV / Ekspor & impor cadangan akun</span>
+            </span>
+            <span class="me-cell-arrow">›</span>
+          </button>
         </div>
 
-        <div class="me-section-title">${tHtml("偏好与系统")}</div>
+        <div class="me-section-title">Preferensi & Sistem</div>
         <div class="me-section">
           <button id="settings-btn" class="me-cell" type="button">
             <span class="me-cell-icon">${ICON_SETTINGS}</span>
             <span class="me-cell-main">
-              <span class="me-cell-label">${tHtml("应用设置")}</span>
-              <span class="me-cell-sub">${supportsPool ? t("自动审批 · 协议直连 · 代理池") : t("自动审批 · 协议直连")}</span>
+              <span class="me-cell-label">Pengaturan Aplikasi</span>
+              <span class="me-cell-sub">${supportsPool ? "Isolasi sesi · Proxy · Umum" : "Isolasi sesi · Umum"}</span>
             </span>
             <span class="me-cell-arrow">›</span>
           </button>
@@ -6867,14 +6148,6 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
               <span class="me-cell-label">${tHtml("检查更新")}</span>
             </span>
             ${hasUpdate ? `<span class="me-update-badge">v${escapeHtml(updateState.result!.latestVersion)}</span>` : ""}
-            <span class="me-cell-arrow">›</span>
-          </button>
-          <button id="community-btn" class="me-cell" type="button">
-            <span class="me-cell-icon">${ICON_COMMUNITY}</span>
-            <span class="me-cell-main">
-              <span class="me-cell-label">${tHtml("AI 交流群")}</span>
-              <span class="me-cell-sub">${tHtml("QQ 群 1134249277 · 微信群 · Telegram 群")}</span>
-            </span>
             <span class="me-cell-arrow">›</span>
           </button>
         </div>
@@ -9118,16 +8391,16 @@ function render(): void {
           <div class="mobile-im-body">${mobileBodyHtml}</div>
           <nav class="mobile-bottom-nav" aria-label="${tHtml("主导航")}">
             <button class="mobile-nav-item ${mobileTab === "messages" ? "active" : ""}" data-mobile-tab="messages" type="button">
-              <span class="mobile-nav-icon">${ICON_CHAT_BUBBLE}${unreadTotal > 0 ? renderUnreadBadgeHtml(unreadTotal, "wx-unread-badge mobile-nav-badge") : anyGroupNeedsAuth ? `<span class="warn-dot" aria-hidden="true"></span>` : ""}</span>
-              <span class="mobile-nav-label">${tHtml("消息")}</span>
+              <span class="mobile-nav-icon">${ICON_ACCOUNT}${unreadTotal > 0 ? renderUnreadBadgeHtml(unreadTotal, "wx-unread-badge mobile-nav-badge") : anyGroupNeedsAuth ? `<span class="warn-dot" aria-hidden="true"></span>` : ""}</span>
+              <span class="mobile-nav-label">Akun</span>
             </button>
             <button class="mobile-nav-item ${mobileTab === "contacts" ? "active" : ""}" data-mobile-tab="contacts" type="button">
-              <span class="mobile-nav-icon">${ICON_CONTACTS}</span>
-              <span class="mobile-nav-label">Account</span>
+              <span class="mobile-nav-icon">${ICON_NAV_SETTINGS}</span>
+              <span class="mobile-nav-label">Setting</span>
             </button>
             <button class="mobile-nav-item ${mobileTab === "me" ? "active" : ""}" data-mobile-tab="me" type="button">
-              <span class="mobile-nav-icon">${ICON_ME}${hasAppUpdate ? `<span class="update-dot" aria-hidden="true"></span>` : ""}</span>
-              <span class="mobile-nav-label">${tHtml("我")}</span>
+              <span class="mobile-nav-icon">${ICON_NAV_PROFILE}${hasAppUpdate ? `<span class="update-dot" aria-hidden="true"></span>` : ""}</span>
+              <span class="mobile-nav-label">Profil</span>
             </button>
           </nav>
           ${renderDesktopNoticeToast(snapshot)}
@@ -9346,10 +8619,13 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       ev.stopPropagation();
       const action = btn.dataset.quickAction;
       mobileQuickMenuOpen = false;
-      if (action === "create-group") {
-        await openCreateGroupModal(state);
-      } else if (action === "external") {
-        await openExternalAgentsModal();
+      if (action === "custom-provider") {
+        await openCustomProviderModal();
+      } else if (action === "proxy-pool") {
+        await openProxyPoolModal();
+      } else if (action === "vpn") {
+        try { await invoke<void>("open_workspace_vpn", { effectiveDark: effectiveTheme() === "dark" }); }
+        catch { window.alert("Layar VPN tidak dapat dibuka. Coba lagi dari menu Profil."); }
       } else if (action === "sync") {
         await openSyncModal();
       }
@@ -10727,7 +10003,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   document.querySelector("#workspace-vpn-btn")?.addEventListener("click", async () => {
     try { await invoke<void>("open_workspace_vpn", { effectiveDark: effectiveTheme() === "dark" }); }
-    catch { window.alert("Layar VPN tidak dapat dibuka. Coba lagi dari menu Saya."); }
+    catch { window.alert("Layar VPN tidak dapat dibuka. Coba lagi dari menu Profil."); }
   });
   document.querySelector("#settings-btn")?.addEventListener("click", async () => {
     if (modal.kind !== "none") return;

@@ -20,12 +20,26 @@ import androidx.webkit.WebViewCompat
 internal object RecentAccountPages : ComponentCallbacks2 {
     private const val MAX_ACCOUNT_PAGES = 2
     private const val IDLE_TIMEOUT_MS = 120_000L
-    private data class Entry(val view: WebView, val expiresAt: Long)
+    private data class Entry(val view: WebView, val proxyUrl: String?, val expiresAt: Long)
 
     private val pages = linkedMapOf<Pair<String, String>, Entry>()
     private val handler = Handler(Looper.getMainLooper())
     private val expire = Runnable { trim(MAX_ACCOUNT_PAGES) }
     private var memoryManager: ActivityManager? = null
+
+    private fun normalizeProxy(proxyUrl: String?): String =
+        proxyUrl?.trim()?.trimEnd('/').orEmpty()
+
+    private fun shouldIsolateStrictly(proxyUrl: String?): Boolean =
+        normalizeProxy(proxyUrl).isNotEmpty() || WorkspaceVpnRuntime.up
+
+    private fun destroyViewSafely(view: WebView) {
+        runCatching {
+            view.stopLoading()
+            view.loadUrl("about:blank")
+        }
+        runCatching { view.destroy() }
+    }
 
     private val parkedClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
@@ -48,7 +62,9 @@ internal object RecentAccountPages : ComponentCallbacks2 {
         return !manager.isLowRamDevice && !ActivityManager.MemoryInfo().also(manager::getMemoryInfo).lowMemory
     }
 
-    private fun isReusable(view: WebView, spec: AndroidAccountSessionSpec): Boolean {
+    private fun isReusable(view: WebView, cachedProxy: String?, spec: AndroidAccountSessionSpec): Boolean {
+        if (shouldIsolateStrictly(spec.proxyUrl) || shouldIsolateStrictly(cachedProxy)) return false
+        if (normalizeProxy(cachedProxy) != normalizeProxy(spec.proxyUrl)) return false
         val uri = view.url?.let(Uri::parse) ?: return false
         val entryHost = Uri.parse(spec.entryUrl).host ?: return false
         return AccountSessionCoordinator.hostMatchesAllowed(uri, listOf(entryHost)) &&
@@ -57,29 +73,38 @@ internal object RecentAccountPages : ComponentCallbacks2 {
     }
 
     fun take(context: Context, spec: AndroidAccountSessionSpec): WebView? {
+        if (shouldIsolateStrictly(spec.proxyUrl)) {
+            clearAll()
+            return null
+        }
         if (!canRetain(context)) {
             trim(0)
             return null
         }
         trim(MAX_ACCOUNT_PAGES)
-        val view = pages.remove(spec.providerId to spec.uuid)?.view
+        val entry = pages.remove(spec.providerId to spec.uuid)
         trim(MAX_ACCOUNT_PAGES - 1)
-        if (view == null) return null
-        if (spec.isColdStart || !isReusable(view, spec)) {
-            view.destroy()
+        if (entry == null) return null
+        if (spec.isColdStart || !isReusable(entry.view, entry.proxyUrl, spec)) {
+            destroyViewSafely(entry.view)
             return null
         }
-        return view
+        return entry.view
     }
 
     fun park(view: WebView, spec: AndroidAccountSessionSpec) {
-        if (!canRetain(view.context)) {
-            trim(0)
-            view.destroy()
+        if (shouldIsolateStrictly(spec.proxyUrl)) {
+            destroyViewSafely(view)
+            clearAll()
             return
         }
-        if (!isReusable(view, spec)) {
-            view.destroy()
+        if (!canRetain(view.context)) {
+            trim(0)
+            destroyViewSafely(view)
+            return
+        }
+        if (!isReusable(view, spec.proxyUrl, spec)) {
+            destroyViewSafely(view)
             return
         }
         view.webViewClient = parkedClient
@@ -90,19 +115,23 @@ internal object RecentAccountPages : ComponentCallbacks2 {
         val context = view.context as MutableContextWrapper
         context.baseContext = context.applicationContext
         val key = spec.providerId to spec.uuid
-        pages.remove(key)?.view?.destroy()
-        pages[key] = Entry(view, SystemClock.elapsedRealtime() + IDLE_TIMEOUT_MS)
+        pages.remove(key)?.view?.let(::destroyViewSafely)
+        pages[key] = Entry(view, normalizeProxy(spec.proxyUrl), SystemClock.elapsedRealtime() + IDLE_TIMEOUT_MS)
         trim(MAX_ACCOUNT_PAGES)
     }
 
+    fun clearAll() {
+        trim(0)
+    }
+
     fun discardProfile(uuid: String) {
-        pages.keys.filter { it.second == uuid }.forEach { pages.remove(it)?.view?.destroy() }
+        pages.keys.filter { it.second == uuid }.forEach { pages.remove(it)?.view?.let(::destroyViewSafely) }
     }
 
     private fun discardView(view: WebView) {
         val key = pages.entries.firstOrNull { it.value.view === view }?.key ?: return
         pages.remove(key)
-        view.destroy()
+        destroyViewSafely(view)
     }
 
     private fun trim(limit: Int) {
@@ -115,7 +144,7 @@ internal object RecentAccountPages : ComponentCallbacks2 {
                 return
             }
             pages.remove(first.key)
-            first.value.view.destroy()
+            destroyViewSafely(first.value.view)
         }
     }
 

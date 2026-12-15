@@ -117,7 +117,6 @@ class AccountWebActivity : AppCompatActivity() {
     private var lastDownloadedUri: Uri? = null
     private var lastDownloadedMime: String = "*/*"
     private var lastDownloadedFallbackDir: File? = null
-    private var proxyOverrideApplied: Boolean = false
 
     private data class BlobInitMeta(
         val generation: Long,
@@ -188,6 +187,9 @@ class AccountWebActivity : AppCompatActivity() {
     }
 
     companion object {
+        @Volatile
+        private var appliedProxyRule: String? = null
+
         private const val QUOTA_HOOK_INIT_SCRIPT = """
             (() => {
               try {
@@ -1121,9 +1123,11 @@ class AccountWebActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        val proxyRaw = currentSpec?.proxyUrl?.trim().orEmpty()
-        if (proxyRaw.isNotEmpty() && !proxyOverrideApplied) {
+        val proxyRaw = currentSpec?.proxyUrl?.trim()?.trimEnd('/').orEmpty()
+        if (proxyRaw.isNotEmpty() && appliedProxyRule != proxyRaw) {
             applyAndroidProxyIfNeeded(proxyRaw) {}
+        } else if (proxyRaw.isEmpty() && appliedProxyRule != null) {
+            applyAndroidProxyIfNeeded(null) {}
         }
         mainWebView?.onResume()
         popupWebView?.onResume()
@@ -1455,6 +1459,9 @@ class AccountWebActivity : AppCompatActivity() {
             return
         }
 
+        if (!spec.proxyUrl.isNullOrBlank() || WorkspaceVpnRuntime.up) {
+            RecentAccountPages.clearAll()
+        }
         val cached = RecentAccountPages.take(this, spec)
         var wv: WebView? = cached
         try {
@@ -1713,6 +1720,10 @@ class AccountWebActivity : AppCompatActivity() {
         val executor = java.util.concurrent.Executor { r -> uiHandler.post(r) }
         try {
             if (isSupportedAndroidProxyRule(cleaned)) {
+                if (appliedProxyRule == cleaned) {
+                    onReady()
+                    return
+                }
                 val cfg = ProxyConfig.Builder()
                     .addProxyRule(cleaned)
                     .addBypassRule("localhost")
@@ -1721,25 +1732,25 @@ class AccountWebActivity : AppCompatActivity() {
                     .addBypassRule("tauri.localhost")
                     .addBypassRule("*.localhost")
                     .build()
-                proxyOverrideApplied = true
+                appliedProxyRule = cleaned
                 ProxyController.getInstance().setProxyOverride(cfg, executor) { onReady() }
-            } else if (proxyOverrideApplied) {
-                proxyOverrideApplied = false
+            } else if (appliedProxyRule != null) {
+                appliedProxyRule = null
                 ProxyController.getInstance().clearProxyOverride(executor) { onReady() }
             } else {
                 onReady()
             }
         } catch (_: Throwable) {
-            proxyOverrideApplied = false
+            appliedProxyRule = null
             onReady()
         }
     }
 
     private fun clearAndroidProxyOverride() {
-        if (!proxyOverrideApplied || !WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+        if (appliedProxyRule == null || !WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
             return
         }
-        proxyOverrideApplied = false
+        appliedProxyRule = null
         try {
             ProxyController.getInstance().clearProxyOverride({ it.run() }, {})
         } catch (_: Throwable) {
@@ -2011,8 +2022,8 @@ class AccountWebActivity : AppCompatActivity() {
 
     fun closeAndFinishFromManager(keepPage: Boolean = false) {
         closingFromManager = true
-        clearAndroidProxyOverride()
         releaseSessionViews(keepPage)
+        clearAndroidProxyOverride()
         if (!isFinishing) {
             finish()
         }
@@ -2021,8 +2032,8 @@ class AccountWebActivity : AppCompatActivity() {
     private fun returnToAccountList() {
         val spec = currentSpec
         closingFromManager = true
-        clearAndroidProxyOverride()
         releaseSessionViews(keepPage = true)
+        clearAndroidProxyOverride()
         if (spec != null) {
             AccountSessionCoordinator.emitActivityClosed(spec.switchSeq, spec.viewInstanceId)
         }
@@ -2067,7 +2078,8 @@ class AccountWebActivity : AppCompatActivity() {
     private fun releaseSessionViews(keepPage: Boolean = false) {
         val spec = currentSpec
         val view = mainWebView
-        val retain = keepPage && mainInputEnabled && popupWebView == null && committedAuthority != null &&
+        val strictIsolation = !spec?.proxyUrl.isNullOrBlank() || WorkspaceVpnRuntime.up
+        val retain = !strictIsolation && keepPage && mainInputEnabled && popupWebView == null && committedAuthority != null &&
             view?.url?.let(Uri::parse)?.encodedAuthority == committedAuthority
         activeSessionGeneration.incrementAndGet()
         cancelAllBlobTransfers()
@@ -2092,6 +2104,10 @@ class AccountWebActivity : AppCompatActivity() {
             view.webChromeClient = null
             RecentAccountPages.park(view, spec)
         } else {
+            runCatching {
+                view.stopLoading()
+                view.loadUrl("about:blank")
+            }
             view.destroy()
         }
     }

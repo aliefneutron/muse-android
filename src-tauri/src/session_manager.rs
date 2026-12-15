@@ -5904,8 +5904,24 @@ impl SessionManager {
       .unwrap_or_default()
   }
 
-  #[cfg(desktop)]
   fn normalized_proxy_group(account: &AccountRecord) -> (ProviderId, String) {
+    if let Some(pool_id) = account
+      .proxy_pool_id
+      .as_deref()
+      .map(str::trim)
+      .filter(|s| !s.is_empty())
+    {
+      let node = account
+        .proxy_pool_node_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(account.uuid.as_str());
+      return (
+        account.provider_id.clone(),
+        format!("pool:{}:{}", pool_id.to_ascii_lowercase(), node.to_ascii_lowercase()),
+      );
+    }
     let proxy = account
       .proxy_url
       .as_deref()
@@ -16108,14 +16124,34 @@ impl SessionManager {
 
     #[cfg(not(desktop))]
     {
-      let _ = isolate_same_proxy;
       let (cue_uuids, lw_keys): (Vec<String>, Vec<AccountKey>) = {
         let locked = self.inner.lock().await;
+        let active_key = locked.active_slot.as_ref().map(|s| s.account_key.clone());
+        let mut group_counts: HashMap<(ProviderId, String), usize> = HashMap::new();
+        if isolate_same_proxy {
+          for a in &locked.store.accounts {
+            if a.auth_state == AuthState::Authenticated {
+              *group_counts.entry(Self::normalized_proxy_group(a)).or_insert(0) += 1;
+            }
+          }
+        }
+        let allow_account = |a: &AccountRecord| -> bool {
+          if force || !isolate_same_proxy {
+            return true;
+          }
+          let group = Self::normalized_proxy_group(a);
+          if group_counts.get(&group).copied().unwrap_or(0) <= 1 {
+            return true;
+          }
+          active_key
+            .as_ref()
+            .is_some_and(|ak| ak.provider_id == a.provider_id && ak.uuid == a.uuid)
+        };
         let cues = locked
           .store
           .accounts
           .iter()
-          .filter(|a| a.provider_id.is_cue() && a.auth_state == AuthState::Authenticated)
+          .filter(|a| a.provider_id.is_cue() && a.auth_state == AuthState::Authenticated && allow_account(a))
           .map(|a| a.uuid.clone())
           .collect();
         let lws = locked
@@ -16129,6 +16165,7 @@ impl SessionManager {
                 || a.provider_id.is_muse()
                 || a.provider_id.is_xiaodou()
                 || a.provider_id.is_dot())
+              && allow_account(a)
           })
           .map(|a| AccountKey {
             provider_id: a.provider_id.clone(),

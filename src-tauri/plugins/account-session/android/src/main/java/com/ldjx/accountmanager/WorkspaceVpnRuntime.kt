@@ -2,12 +2,15 @@
 package com.ldjx.accountmanager
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import java.util.concurrent.Executors
 
 internal object WorkspaceVpnRuntime {
     val worker = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile var busy = false
     @Volatile var up = false
     @Volatile var status = "VPN belum terhubung."
@@ -20,6 +23,7 @@ internal object WorkspaceVpnRuntime {
             up = state == Tunnel.State.UP
             ipResult = "IP dan negara belum diperiksa."
             if (!up) status = "VPN terputus."
+            mainHandler.post { RecentAccountPages.clearAll() }
         }
     }
     fun connect(context: Context, complete: (Boolean) -> Unit) {

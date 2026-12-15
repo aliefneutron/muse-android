@@ -110,13 +110,22 @@ fn muse_headers(cookie_header: &str) -> reqwest::header::HeaderMap {
     reqwest::header::HeaderName::from_static("sec-ch-ua"),
     reqwest::header::HeaderValue::from_static("\"Chromium\";v=\"136\", \"Google Chrome\";v=\"136\", \"Not.A/Brand\";v=\"99\""),
   );
+  #[cfg(target_os = "android")]
+  const SEC_CH_UA_MOBILE: &str = "?1";
+  #[cfg(not(target_os = "android"))]
+  const SEC_CH_UA_MOBILE: &str = "?0";
+  #[cfg(target_os = "android")]
+  const SEC_CH_UA_PLATFORM: &str = "\"Android\"";
+  #[cfg(not(target_os = "android"))]
+  const SEC_CH_UA_PLATFORM: &str = "\"macOS\"";
+
   h.insert(
     reqwest::header::HeaderName::from_static("sec-ch-ua-mobile"),
-    reqwest::header::HeaderValue::from_static("?0"),
+    reqwest::header::HeaderValue::from_static(SEC_CH_UA_MOBILE),
   );
   h.insert(
     reqwest::header::HeaderName::from_static("sec-ch-ua-platform"),
-    reqwest::header::HeaderValue::from_static("\"macOS\""),
+    reqwest::header::HeaderValue::from_static(SEC_CH_UA_PLATFORM),
   );
   h.insert(
     reqwest::header::HeaderName::from_static("sec-fetch-site"),
