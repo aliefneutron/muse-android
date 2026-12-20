@@ -8,7 +8,6 @@ import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.LruCache
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -47,7 +46,7 @@ internal class WorkspaceSidebar(context: Context) : LinearLayout(context) {
     ) {
         val dark = spec.workspaceDark
         val background = if (dark) 0xFF171A29.toInt() else 0xFFF4F1FF.toInt()
-        val text = if (dark) 0xFFF7F4FF.toInt() else 0xFF211536.toInt()
+        val primaryText = if (dark) 0xFFF7F4FF.toInt() else 0xFF211536.toInt()
         val muted = if (dark) 0xFFC3BBD5.toInt() else 0xFF564866.toInt()
         val scrollY = scroll.scrollY
         setBackgroundColor(background)
@@ -71,7 +70,7 @@ internal class WorkspaceSidebar(context: Context) : LinearLayout(context) {
                 vpnActive -> "VPN"
                 else -> "Jaringan biasa"
             }
-            val select = label(slot.alias.ifBlank { "Muse" }, text, 15f).apply {
+            val select = label(slot.alias.ifBlank { "Muse" }, primaryText, 15f).apply {
                 setTypeface(typeface, Typeface.BOLD)
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
