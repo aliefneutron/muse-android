@@ -7269,6 +7269,12 @@ impl SessionManager {
   ) -> Result<Vec<AccountProxyHealthResult>, String> {
     let provider_id =
       ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+    // Android Muse checks its open slot on demand. The manager must not probe
+    // every saved proxy at startup or whenever the account list is refreshed.
+    #[cfg(target_os = "android")]
+    if provider_id.is_muse() {
+      return Ok(Vec::new());
+    }
     let spec = resolve_provider(&provider_id)
       .ok_or_else(|| "未找到对应的服务配置".to_string())?;
     let entry_url = spec.info.entry_url;
