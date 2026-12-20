@@ -11318,6 +11318,12 @@ impl SessionManager {
   ) -> Result<ManagerSnapshot, String> {
     let (proxy_url, profile_dir, bound_thread_url) = {
       let locked = self.inner.lock().await;
+      #[cfg(target_os = "android")]
+      if key.provider_id.is_muse()
+        && !locked.active_slot.as_ref().is_some_and(|slot| slot.account_key == key)
+      {
+        return Ok(Self::snapshot_from_locked(&locked));
+      }
       let acc = locked
         .store
         .accounts
@@ -16164,6 +16170,7 @@ impl SessionManager {
           .iter()
           .filter(|a| {
             a.auth_state == AuthState::Authenticated
+              && !(cfg!(target_os = "android") && a.provider_id.is_muse())
               && a.lightweight_chat
               && (a.provider_id.is_hark()
                 || a.provider_id.is_muse()

@@ -1619,7 +1619,7 @@ class AccountWebActivity : AppCompatActivity() {
             return
         }
 
-        if (!spec.proxyUrl.isNullOrBlank() || WorkspaceVpnRuntime.up) {
+        if (spec.providerId == "muse" || !spec.proxyUrl.isNullOrBlank() || WorkspaceVpnRuntime.up) {
             RecentAccountPages.clearAll()
         }
         val cached = RecentAccountPages.take(this, spec)
@@ -2204,7 +2204,7 @@ class AccountWebActivity : AppCompatActivity() {
     private fun releaseSessionViews(keepPage: Boolean = false) {
         val spec = currentSpec
         val view = mainWebView
-        val strictIsolation = !spec?.proxyUrl.isNullOrBlank() || WorkspaceVpnRuntime.up
+        val strictIsolation = spec?.providerId == "muse" || !spec?.proxyUrl.isNullOrBlank() || WorkspaceVpnRuntime.up
         val retain = !strictIsolation && keepPage && mainInputEnabled && popupWebView == null && committedAuthority != null &&
             view?.url?.let(Uri::parse)?.encodedAuthority == committedAuthority
         activeSessionGeneration.incrementAndGet()
