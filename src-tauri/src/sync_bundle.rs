@@ -1309,6 +1309,7 @@ mod tests {
         created_at_ms: 1700000000000,
         auto_alias: false,
         proxy_url: None,
+        proxy_disabled: false,
         proxy_via_relay: false,
         proxy_pool_id: None,
         proxy_pool_node_id: None,

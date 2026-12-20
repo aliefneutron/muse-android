@@ -6,7 +6,7 @@ import app.tauri.plugin.JSObject
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicLong
 
-data class WorkspaceSlot(val uuid: String, val alias: String, val proxyConfigured: Boolean)
+data class WorkspaceSlot(val uuid: String, val alias: String, val proxyConfigured: Boolean, val proxyEnabled: Boolean)
 
 data class AndroidAccountSessionSpec(
     val providerId: String,

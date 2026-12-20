@@ -315,6 +315,8 @@ pub struct AccountRecord {
   #[serde(default)]
   pub proxy_url: Option<String>,
   #[serde(default)]
+  pub proxy_disabled: bool,
+  #[serde(default)]
   pub proxy_via_relay: bool,
   #[serde(default)]
   pub proxy_pool_id: Option<String>,
@@ -998,6 +1000,9 @@ fn migrate_from_value(root: Value) -> Result<(AccountsStoreFile, bool), String> 
         created_at_ms,
         auto_alias,
         proxy_url,
+        proxy_disabled: item_obj.get("proxyDisabled")
+          .or_else(|| item_obj.get("proxy_disabled"))
+          .and_then(|v| v.as_bool()).unwrap_or(false),
         proxy_via_relay,
         proxy_pool_id,
         proxy_pool_node_id,

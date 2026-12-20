@@ -1253,6 +1253,10 @@ class AccountWebActivity : AppCompatActivity() {
         workspaceSidebar.render(spec, vpn, workspaceRouteReady, workspaceChecking, workspaceCheckError,
             onSwitch = { requestWorkspaceAction("switch", it) },
             onCheck = ::checkWorkspaceIp,
+            onProxyChange = { enabled ->
+                WorkspaceSidebar.forget(spec.uuid)
+                requestWorkspaceAction(if (enabled) "proxy-on" else "proxy-off", spec.uuid)
+            },
             onAdd = { requestWorkspaceAction("add") },
         )
     }

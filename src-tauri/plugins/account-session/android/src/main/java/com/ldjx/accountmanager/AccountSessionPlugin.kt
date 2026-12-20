@@ -55,6 +55,7 @@ class WorkspaceSlotArg {
     var uuid: String = ""
     var alias: String = ""
     var proxyConfigured: Boolean = false
+    var proxyEnabled: Boolean = true
 }
 
 @InvokeArg
@@ -259,7 +260,7 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                         switchSeq = args.switchSeq,
                         viewInstanceId = args.viewInstanceId,
                         isColdStart = args.isColdStart,
-                        workspaceSlots = args.workspaceSlots.map { WorkspaceSlot(it.uuid, it.alias, it.proxyConfigured) },
+                        workspaceSlots = args.workspaceSlots.map { WorkspaceSlot(it.uuid, it.alias, it.proxyConfigured, it.proxyEnabled) },
                         workspaceDark = args.workspaceDark,
                     )
 

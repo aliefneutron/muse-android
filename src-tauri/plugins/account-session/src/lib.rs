@@ -36,6 +36,7 @@ pub struct WorkspaceSlotSummary {
   pub uuid: String,
   pub alias: String,
   pub proxy_configured: bool,
+  pub proxy_enabled: bool,
 }
 
 #[cfg(mobile)]

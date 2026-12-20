@@ -48,6 +48,7 @@ type AccountDraft = {
   webshareOpening?: boolean;
   draft: string;
   proxyDraft: string;
+  proxyDisabledDraft?: boolean;
   proxyViaRelayDraft?: boolean;
   proxyPoolIdDraft: string;
   proxyPoolNodeIdDraft: string;
@@ -2077,13 +2078,14 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
     const id = `acc:${acc.providerId}:${acc.uuid}`;
     const pinned = desktopPinnedIds.has(id);
     const isAlertSub = presence.state === "offline" || presence.state === "limited";
-    const routeHint = poolSummary
-      ? poolSummary.pinnedNodeName
-        ? `Proxy Pool: ${poolSummary.poolName} · ${poolSummary.pinnedNodeName}`
-        : `Proxy Pool: ${poolSummary.poolName}`
-      : acc.proxyUrl
-        ? "Proxy khusus"
-        : "Sesi web terisolasi";
+    let routeHint = "Sesi web terisolasi";
+    if (acc.proxyDisabled && (poolSummary || acc.proxyUrl)) {
+      routeHint = "Proxy nonaktif";
+    } else if (poolSummary) {
+      routeHint = `Proxy Pool: ${poolSummary.poolName}${poolSummary.pinnedNodeName ? ` · ${poolSummary.pinnedNodeName}` : ""}`;
+    } else if (acc.proxyUrl) {
+      routeHint = "Proxy khusus";
+    }
     let preview = routeHint;
     if (presence.state === "offline") {
       preview = pageError || t("登录态失效，请重登");
@@ -4439,6 +4441,13 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <div class="modal-title">${title}</div>
           <input id="modal-alias-input" class="modal-input" maxlength="60" placeholder="${aliasPlaceholder}" aria-label="${tHtml("备注名称")}" value="${escapeHtml(modal.draft)}" ${saving ? "disabled" : ""} />
           ${supportsProxy ? `
+            ${state.platform === "android" && modal.kind === "rename" && modal.account.providerId === "muse" ? `
+              <label class="modal-check-row">
+                <input id="modal-account-proxy-enabled" class="setting-checkbox" type="checkbox" ${accountModal.proxyDisabledDraft ? "" : "checked"} ${saving ? "disabled" : ""} />
+                <span>Gunakan proxy akun</span>
+              </label>
+              <p class="modal-desc">Nonaktifkan untuk memakai jaringan aplikasi. Konfigurasi proxy tetap tersimpan.</p>
+            ` : ""}
             ${pools.length > 0 ? `
               <label class="modal-desc" for="modal-proxy-pool-select">${tHtml("代理方式（绑定代理池或使用独立代理）")}</label>
               <select id="modal-proxy-pool-select" class="modal-input modal-select" ${saving || proxyTesting ? "disabled" : ""}>
@@ -5657,6 +5666,10 @@ function renderAccountRowHtml(
   if (supportsProxy) {
     if (!hasConfiguredProxy) {
       proxyBadgeHtml = `<span class="proxy-status-icon is-system" title="${tHtml("未配置独立代理（使用系统网络）")}">${ICON_PROXY_STATUS}</span>`;
+    } else if (acc.proxyDisabled) {
+      proxyBadgeHtml = `<span class="proxy-status-icon is-system" title="Proxy nonaktif">${ICON_PROXY_STATUS}</span>`;
+    } else if (state.platform === "android" && acc.providerId === "muse") {
+      proxyBadgeHtml = `<span class="proxy-status-icon is-system" title="Cek IP dari slot aktif di Split View">${ICON_PROXY_STATUS}</span>`;
     } else if (!health) {
       const label = boundPool ? t("代理池「{0}」检测中…", boundPool.name) : t("独立代理检测中… ({0})", acc.proxyUrl);
       proxyBadgeHtml = `<span class="proxy-status-icon is-pending" title="${escapeHtml(label)}">${ICON_PROXY_STATUS}</span>`;
@@ -5876,13 +5889,14 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
     const isAlertSub = presence.state === "offline" || presence.state === "limited";
     const sidebarQuota = buildSidebarQuotaSummary(acc, presence, quotaState);
     const poolSummary = resolveAccountPoolSummary(state, acc);
-    const routeHint = poolSummary
-      ? poolSummary.pinnedNodeName
-        ? `Proxy Pool: ${poolSummary.poolName} · ${poolSummary.pinnedNodeName}`
-        : `Proxy Pool: ${poolSummary.poolName}`
-      : acc.proxyUrl
-        ? "Proxy khusus"
-        : "Sesi web terisolasi";
+    let routeHint = "Sesi web terisolasi";
+    if (acc.proxyDisabled && (poolSummary || acc.proxyUrl)) {
+      routeHint = "Proxy nonaktif";
+    } else if (poolSummary) {
+      routeHint = `Proxy Pool: ${poolSummary.poolName}${poolSummary.pinnedNodeName ? ` · ${poolSummary.pinnedNodeName}` : ""}`;
+    } else if (acc.proxyUrl) {
+      routeHint = "Proxy khusus";
+    }
     let preview = routeHint;
     if (presence.state === "offline") {
       preview = pageError || t("登录态失效，请重登");
@@ -12191,6 +12205,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           draft: acc.autoAlias ? "" : acc.alias,
           proxyDraft: acc.proxyUrl ?? "",
           proxyViaRelayDraft: Boolean(acc.proxyViaRelay),
+          proxyDisabledDraft: Boolean(acc.proxyDisabled),
           proxyPoolIdDraft: acc.proxyPoolId ?? "",
           proxyPoolNodeIdDraft: acc.proxyPoolNodeId ?? "",
           timezoneDraft: acc.timezone ?? "",
@@ -12359,6 +12374,10 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       modal.error = undefined;
       render();
     });
+  });
+
+  document.querySelector<HTMLInputElement>("#modal-account-proxy-enabled")?.addEventListener("change", (event) => {
+    if (modal.kind === "rename") modal.proxyDisabledDraft = !(event.currentTarget as HTMLInputElement).checked;
   });
 
   document.querySelector<HTMLSelectElement>("#modal-proxy-pool-select")?.addEventListener("change", (ev) => {
@@ -13341,6 +13360,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
             proxyPoolId: supportsProxy ? proxyPoolId ?? "" : undefined,
             proxyPoolNodeId: supportsProxy ? proxyPoolNodeId ?? "" : undefined,
             proxyViaRelay,
+            proxyDisabled: state.platform === "android" && currentModal.account.providerId === "muse"
+              ? Boolean(currentModal.proxyDisabledDraft) : undefined,
           });
         if (
           saved &&

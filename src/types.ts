@@ -170,6 +170,7 @@ export interface AccountRecord {
   autoAlias: boolean;
   proxyUrl: string | null;
   proxyViaRelay?: boolean;
+  proxyDisabled?: boolean;
   proxyPoolId?: string | null;
   proxyPoolNodeId?: string | null;
   timezone: string | null;

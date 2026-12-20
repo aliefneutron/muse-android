@@ -5544,6 +5544,9 @@ impl SessionManager {
     store: &AccountsStoreFile,
     account: &AccountRecord,
   ) -> Result<Option<Url>, String> {
+    if account.proxy_disabled {
+      return Ok(None);
+    }
     if let Some(pool_id) = account.proxy_pool_id.as_deref() {
       if let Some((_, candidates, active_idx, pinned)) = Self::resolve_account_pool_route_candidates(
         store,
@@ -6503,6 +6506,7 @@ impl SessionManager {
         created_at_ms: now_ms(),
         auto_alias,
         proxy_url,
+        proxy_disabled: false,
         proxy_via_relay: effective_via_relay,
         proxy_pool_id: clean_pool_id.clone(),
         proxy_pool_node_id: clean_pool_node_id.clone(),
@@ -6716,11 +6720,13 @@ impl SessionManager {
     raw_proxy_pool_id: Option<&str>,
     raw_proxy_pool_node_id: Option<&str>,
     proxy_via_relay: Option<bool>,
+    proxy_disabled: Option<bool>,
   ) -> Result<ManagerSnapshot, String> {
     let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
     let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
     let alias = raw_alias.trim();
     if alias.is_empty()
+      && proxy_disabled.is_none()
       && raw_timezone.is_none()
       && raw_proxy_pool_id.is_none()
       && (raw_proxy_url.is_none() || !platform::SUPPORTS_ACCOUNT_PROXY)
@@ -6791,6 +6797,12 @@ impl SessionManager {
       updated.proxy_via_relay = false;
     }
 
+    if cfg!(target_os = "android") && provider_id.is_muse() {
+      if let Some(disabled) = proxy_disabled {
+        updated.proxy_disabled = disabled;
+      }
+    }
+    let proxy_mode_changed = updated.proxy_disabled != locked.store.accounts[index].proxy_disabled;
     if let Some(tz) = timezone_update {
       updated.timezone = tz;
     }
@@ -6799,7 +6811,7 @@ impl SessionManager {
       || updated.proxy_pool_id != locked.store.accounts[index].proxy_pool_id
       || updated.proxy_pool_node_id != locked.store.accounts[index].proxy_pool_node_id;
     let timezone_changed = updated.timezone != locked.store.accounts[index].timezone;
-    if (proxy_changed || timezone_changed) && !locked.conflicts.is_empty() {
+    if (proxy_changed || proxy_mode_changed || timezone_changed) && !locked.conflicts.is_empty() {
       return Err("请先处理 UUID 归属冲突后再修改代理或时区".to_string());
     }
     if updated == locked.store.accounts[index] {
@@ -6854,8 +6866,16 @@ impl SessionManager {
       }
     }
 
+    #[cfg(target_os = "android")]
+    let reopen_workspace = proxy_mode_changed && locked.active_slot.as_ref().is_some_and(|slot| {
+      slot.account_key.provider_id == provider_id && slot.account_key.uuid == uuid
+    });
     let snap = Self::snapshot_from_locked(&locked);
     drop(locked);
+    #[cfg(target_os = "android")]
+    if reopen_workspace {
+      return self.open_muse_workspace(app, &uuid).await;
+    }
     if proxy_changed {
       let _ = self.sync_singbox_runtime(app).await;
     }
@@ -16857,7 +16877,9 @@ impl SessionManager {
           locked.notice = Some("账号归属核对失败，已回到管理页".to_string());
           return Ok(Self::snapshot_from_locked(&locked));
         };
-        platform::parse_account_proxy(acc.proxy_url.as_deref().unwrap_or_default())?;
+        if !acc.proxy_disabled {
+          platform::parse_account_proxy(acc.proxy_url.as_deref().unwrap_or_default())?;
+        }
         locked.active_group_id = None;
         locked.selected_provider_id = key.provider_id.clone();
         locked.notice = None;
@@ -18528,8 +18550,10 @@ impl SessionManager {
       .map(platform::build_timezone_override_init_js);
     let mobile_proxy_result = {
       let locked = self.inner.lock().await;
-      let configured = account.proxy_url.as_deref().is_some_and(|v| !v.trim().is_empty())
-        || account.proxy_pool_id.as_deref().is_some_and(|v| !v.trim().is_empty());
+      let configured = !account.proxy_disabled && (
+        account.proxy_url.as_deref().is_some_and(|v| !v.trim().is_empty())
+        || account.proxy_pool_id.as_deref().is_some_and(|v| !v.trim().is_empty())
+      );
       Self::resolve_account_effective_proxy(&locked.store, &account).and_then(|upstream| {
         match upstream {
           Some(upstream) => crate::proxy_bridge::resolve_local_http_proxy(&upstream)
@@ -18560,6 +18584,7 @@ impl SessionManager {
           .map(|slot| tauri_plugin_account_session::WorkspaceSlotSummary {
             uuid: slot.uuid.clone(),
             alias: slot.alias.clone(),
+            proxy_enabled: !slot.proxy_disabled,
             proxy_configured: slot.proxy_url.as_deref().is_some_and(|v| !v.trim().is_empty())
               || slot.proxy_pool_id.as_deref().is_some_and(|v| !v.trim().is_empty()),
           })
@@ -18830,6 +18855,26 @@ impl SessionManager {
           drop(locked);
           if let Ok(snapshot) = self.open_muse_workspace(app, &uuid).await {
             self.emit_snapshot(app, &snapshot);
+          }
+        } else if action == "proxy-on" || action == "proxy-off" {
+          let Some(uuid) = uuid else { return; };
+          if !locked.active_slot.as_ref().is_some_and(|slot| slot.account_key.uuid == uuid) {
+            return;
+          }
+          drop(locked);
+          match self.update_account_settings(
+            app, "muse", &uuid, "", None, None, None, None, None, Some(action == "proxy-off"),
+          ).await {
+            Ok(snapshot) => self.emit_snapshot(app, &snapshot),
+            Err(_) => {
+              let mut locked = self.inner.lock().await;
+              if self.current_seq.load(Ordering::SeqCst) != switch_seq { return; }
+              self.hide_foreground_slot(app, switch_seq, &mut locked).await;
+              locked.notice = Some("Pengaturan proxy tidak dapat disimpan. Coba lagi dari Setting akun.".to_string());
+              let snapshot = Self::snapshot_from_locked(&locked);
+              drop(locked);
+              self.emit_snapshot(app, &snapshot);
+            }
           }
         } else if action == "add" || action == "settings" {
           self.hide_foreground_slot(app, switch_seq, &mut locked).await;
@@ -24967,6 +25012,7 @@ mod tests {
       created_at_ms: 1,
       auto_alias: false,
       proxy_url: None,
+      proxy_disabled: false,
       proxy_via_relay: false,
       proxy_pool_id: None,
       proxy_pool_node_id: None,

@@ -42,6 +42,7 @@ internal class WorkspaceSidebar(context: Context) : LinearLayout(context) {
         checkError: String?,
         onSwitch: (String) -> Unit,
         onCheck: () -> Unit,
+        onProxyChange: (Boolean) -> Unit,
         onAdd: () -> Unit,
     ) {
         val dark = spec.workspaceDark
@@ -66,7 +67,9 @@ internal class WorkspaceSidebar(context: Context) : LinearLayout(context) {
                 setPadding(dp(9), dp(8), dp(9), dp(8))
             }
             val route = when {
-                slot.proxyConfigured -> "Proxy akun"
+                slot.proxyConfigured && slot.proxyEnabled -> "Proxy akun"
+                slot.proxyConfigured && vpnActive -> "VPN · proxy nonaktif"
+                slot.proxyConfigured -> "Langsung · proxy nonaktif"
                 vpnActive -> "VPN"
                 else -> "Jaringan biasa"
             }
@@ -86,6 +89,14 @@ internal class WorkspaceSidebar(context: Context) : LinearLayout(context) {
             }
             card.addView(label(detail, muted, 12f))
             if (active) {
+                if (slot.proxyConfigured) {
+                    card.addView(Button(context).apply {
+                        text = if (slot.proxyEnabled) "Matikan proxy" else "Aktifkan proxy"
+                        isAllCaps = false
+                        textSize = 12f
+                        setOnClickListener { onProxyChange(!slot.proxyEnabled) }
+                    }, LayoutParams(-1, -2))
+                }
                 card.addView(Button(context).apply {
                     text = "Cek IP"
                     isAllCaps = false
