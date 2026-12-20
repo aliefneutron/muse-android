@@ -1,0 +1,46 @@
+{
+  "name": "muse-workspace-pc",
+  "productName": "Muse Workspace PC",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Aplikasi Windows untuk sesi AI terpisah per akun",
+  "author": "Alief Neutron",
+  "license": "Apache-2.0",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test policy.test.cjs",
+    "build:win": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.aliefneutron.museworkspace.pc",
+    "artifactName": "Muse-Workspace-PC-${version}-Windows-${arch}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "policy.cjs",
+      "ui/**",
+      "LICENSE",
+      "NOTICE"
+    ],
+    "win": {
+      "icon": "ui/app.ico",
+      "target": "portable",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "requestExecutionLevel": "user"
+    },
+    "publish": null
+  },
+  "dependencies": {
+    "muse-workspace": "file:.."
+  }
+}

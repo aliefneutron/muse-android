@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Muse Workspace PC</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="renderer.js" defer></script>
+</head>
+<body>
+  <main class="frame" id="frame">
+    <header class="brandbar">
+      <div class="brand"><img src="app-logo.png" alt="Logo Muse Workspace"><h1>Muse Workspace PC</h1></div>
+      <button class="settings-trigger" id="settings-open" type="button">⚙ Setting</button>
+    </header>
+    <div class="split">
+      <aside class="sidebar" aria-label="Daftar akun">
+        <div class="side-head"><h2>Akun</h2><button class="add" id="add" type="button">+ Tambah akun</button></div>
+        <select id="filter" aria-label="Filter layanan"><option value="all">Semua layanan</option></select>
+        <div class="accounts" id="accounts"></div>
+        <div class="credit">Created by Alief Neutron</div>
+      </aside>
+      <section class="stage" aria-label="Panel akun aktif">
+        <div class="toolbar">
+          <div class="title-row"><strong id="account-title">Pilih akun</strong><span class="host" id="host" hidden></span><span class="app-status" id="route-label"></span></div>
+          <div class="controls">
+            <button id="browser" class="external-btn" type="button">Buka di browser</button>
+            <button id="reload" class="icon" type="button" aria-label="Muat ulang akun" title="Muat ulang">↻</button>
+            <button id="focus" class="icon" type="button" aria-label="Perluas panel" title="Perluas panel">⛶</button>
+          </div>
+        </div>
+        <p id="notice" class="status-strip" role="status" hidden></p>
+        <div class="canvas" id="canvas">
+          <div class="load-box" id="loading" role="status" hidden><div class="spinner"></div><div class="loading-copy">Memuat akun…</div></div>
+          <div class="hero" id="hero"><h2 id="hero-title">Belum ada akun</h2><p id="hero-text">Tambahkan akun Muse, Dola, Flow, atau ChatGPT.</p></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="account-form">
+      <h2 id="editor-title">Tambah akun</h2>
+      <label id="service-row">Layanan<select id="service" required></select></label>
+      <label>Nama akun<input id="alias" maxlength="60" required placeholder="Contoh: Studio"></label>
+      <p class="form-error" id="editor-error" role="alert"></p>
+      <div class="dialog-actions"><button class="quiet" type="button" id="cancel">Batal</button><button class="primary" type="submit">Simpan</button></div>
+    </form>
+  </dialog>
+
+  <dialog class="settings" id="settings-dialog" aria-labelledby="settings-heading">
+    <div class="settings-head"><div><h2 id="settings-heading">Setting</h2><p id="settings-slot"></p></div><button type="button" class="icon" id="settings-close" aria-label="Tutup Setting">×</button></div>
+    <div class="settings-tabs" role="tablist" aria-label="Pengaturan koneksi">
+      <button type="button" id="tab-proxy" role="tab" aria-controls="panel-proxy" data-setting="proxy">Proxy akun</button>
+      <button type="button" id="tab-webshare" role="tab" aria-controls="panel-webshare" data-setting="webshare">Webshare</button>
+      <button type="button" id="tab-proton" role="tab" aria-controls="panel-proton" data-setting="proton">Proton VPN</button>
+    </div>
+    <section class="settings-panel" id="panel-proxy" role="tabpanel" aria-labelledby="tab-proxy">
+      <label class="setting-row"><span><strong>Gunakan proxy akun</strong><small>Pengaturan ini berlaku untuk akun terpilih.</small></span><input id="proxy-enabled" type="checkbox" aria-label="Gunakan proxy akun"></label>
+      <label class="proxy-field">URL proxy<input id="proxy-config" type="password" autocomplete="off" placeholder="http://proxy.example:8080"></label>
+      <p id="saved-proxy" class="copy-note"></p>
+      <div class="settings-actions"><button type="button" class="primary" id="proxy-save">Simpan</button><button type="button" id="check-ip">Cek IP</button><button type="button" id="proxy-clear">Hapus URL</button></div>
+      <p class="connection-note" id="connection-note" role="status">Belum ada pemeriksaan IP.</p>
+    </section>
+    <section class="settings-panel" id="panel-webshare" role="tabpanel" aria-labelledby="tab-webshare" hidden>
+      <div class="service-card"><div class="avatar webshare-mark" aria-hidden="true">W</div><div><h3>Webshare</h3><p>Salin URL dari Proxy List, lalu ambil URL untuk akun yang dipilih.</p></div></div>
+      <div class="settings-actions"><button type="button" class="primary" data-external="webshare">Buka dashboard Webshare ↗</button><button type="button" id="paste-proxy">Ambil URL proxy</button></div>
+      <p class="connection-note" id="webshare-note" role="status"></p>
+    </section>
+    <section class="settings-panel" id="panel-proton" role="tabpanel" aria-labelledby="tab-proton" hidden>
+      <div class="service-card"><div class="avatar proton-mark" aria-hidden="true">P</div><div><h3>Proton VPN untuk Windows</h3><p>Hubungkan dari aplikasi Proton VPN. Slot tanpa proxy akun mengikuti rute jaringan Windows.</p></div></div>
+      <div class="settings-actions"><button type="button" class="primary" data-external="proton">Buka Proton VPN Windows ↗</button><button type="button" id="proton-check">Cek IP akun</button></div>
+      <div class="vpn-alt"><p>Punya file <code>.conf</code>? Impor melalui WireGuard untuk Windows.</p><div class="settings-actions"><button type="button" data-external="wireguard">Panduan WireGuard ↗</button></div></div>
+    </section>
+    <div class="settings-footer" id="account-actions"><button id="rename" type="button">Ubah nama akun</button><button id="remove" type="button">Hapus dari daftar</button></div>
+  </dialog>
+</body>
+</html>
