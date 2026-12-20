@@ -591,12 +591,15 @@ const directAttachedFiles: Record<string, DirectDraftAttachment[]> = {};
 
 type ProviderLogoSpec = { src: string; fullBleed: boolean; monoDark?: boolean };
 
+const ANDROID_WORKSPACE_PROVIDERS = new Set<ProviderId>(["muse", "chatgpt", "dola", "flow"]);
+
 const PROVIDER_LOGOS: Record<string, ProviderLogoSpec> = {
   muse: { src: "/logos/muse.png", fullBleed: true },
   hark: { src: "/logos/hark.svg", fullBleed: false, monoDark: true },
   cue: { src: "/logos/cue.png", fullBleed: true },
   xiaodou: { src: "/logos/xiaodou.png", fullBleed: true },
   dot: { src: "/logos/dot.png", fullBleed: false },
+  chatgpt: { src: "/logos/dot.png", fullBleed: false },
 };
 
 const GROUP_SKILL_PRESETS: Array<Omit<GroupSharedSkill, "id" | "enabled">> = [
@@ -1988,7 +1991,7 @@ type ChatFilterPill = {
 };
 
 function buildChatPlatformFilterPills(state: ManagerSnapshot): ChatFilterPill[] {
-  const pills: ChatFilterPill[] = [{ id: "all", label: t("全部"), hasUnread: false, hasAlert: false }];
+  const pills: ChatFilterPill[] = [{ id: "all", label: state.platform === "android" ? "Semua" : t("全部"), hasUnread: false, hasAlert: false }];
   const byProvider = new Map<string, AccountRecord[]>();
   for (const acc of state.accounts) {
     const arr = byProvider.get(acc.providerId);
@@ -4441,7 +4444,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <div class="modal-title">${title}</div>
           <input id="modal-alias-input" class="modal-input" maxlength="60" placeholder="${aliasPlaceholder}" aria-label="${tHtml("备注名称")}" value="${escapeHtml(modal.draft)}" ${saving ? "disabled" : ""} />
           ${supportsProxy ? `
-            ${state.platform === "android" && modal.kind === "rename" && modal.account.providerId === "muse" ? `
+            ${state.platform === "android" && modal.kind === "rename" && ANDROID_WORKSPACE_PROVIDERS.has(modal.account.providerId) ? `
               <label class="modal-check-row">
                 <input id="modal-account-proxy-enabled" class="setting-checkbox" type="checkbox" ${accountModal.proxyDisabledDraft ? "" : "checked"} ${saving ? "disabled" : ""} />
                 <span>Gunakan proxy akun</span>
@@ -4526,7 +4529,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             ).join("")}
           </div>
           <div class="modal-hint">${platform === "windows" ? t("通过 WebView2 原生接口按账号独立生效，留空则使用系统时区。") : t("文档加载前注入该账号独立页面，支持夏令时，留空则使用系统时区。")}</div>
-          ${!creating && (currentAcc?.providerId === "hark" || currentAcc?.providerId === "muse") ? `
+          ${state.platform !== "android" && !creating && (currentAcc?.providerId === "hark" || currentAcc?.providerId === "muse") ? `
             <label class="modal-check-row">
               <input id="modal-lightweight-toggle" class="setting-checkbox" type="checkbox" ${modal.lightweightChat ? "checked" : ""} ${saving ? "disabled" : ""} />
               <span>${tHtml("原生轻量单聊模式（直接用协议卡片对话并释放右侧 WebView 内存；遇到授权确认或复杂网页操作时可随时切回网页端）")}</span>
@@ -5668,7 +5671,7 @@ function renderAccountRowHtml(
       proxyBadgeHtml = `<span class="proxy-status-icon is-system" title="${tHtml("未配置独立代理（使用系统网络）")}">${ICON_PROXY_STATUS}</span>`;
     } else if (acc.proxyDisabled) {
       proxyBadgeHtml = `<span class="proxy-status-icon is-system" title="Proxy nonaktif">${ICON_PROXY_STATUS}</span>`;
-    } else if (state.platform === "android" && acc.providerId === "muse") {
+    } else if (state.platform === "android" && ANDROID_WORKSPACE_PROVIDERS.has(acc.providerId)) {
       proxyBadgeHtml = `<span class="proxy-status-icon is-system" title="Cek IP dari slot aktif di Split View">${ICON_PROXY_STATUS}</span>`;
     } else if (!health) {
       const label = boundPool ? t("代理池「{0}」检测中…", boundPool.name) : t("独立代理检测中… ({0})", acc.proxyUrl);
@@ -5776,7 +5779,7 @@ function renderAccountRowHtml(
           <div class="account-alias-row">
             <span class="account-alias" title="${escapeHtml(acc.alias)}">${escapeHtml(acc.alias)}</span>
             ${proxyBadgeHtml}
-            ${(acc.providerId === "hark" || acc.providerId === "muse" || acc.providerId === "dot") && acc.lightweightChat ? `<span class="proxy-badge lightweight-pill" title="${tHtml("已开启原生轻量单聊")}">${tHtml("轻量")}</span>` : ""}
+            ${state.platform !== "android" && (acc.providerId === "hark" || acc.providerId === "muse" || acc.providerId === "dot") && acc.lightweightChat ? `<span class="proxy-badge lightweight-pill" title="${tHtml("已开启原生轻量单聊")}">${tHtml("轻量")}</span>` : ""}
             ${shortcutHint}
             ${timezoneBadgeHtml}
             ${alertBadgeHtml}
@@ -5795,7 +5798,9 @@ function renderAccountRowHtml(
           ${!isMobile ? `
             <button class="action-icon-btn ${switching ? "spinning" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-reload-uuid="${escapeHtml(acc.uuid)}" title="${tHtml("强制刷新页面")}" type="button" ${switching ? "disabled" : ""}>${ICON_REFRESH}</button>
           ` : ""}
-          ${(acc.providerId === "hark" || acc.providerId === "muse") && (acc.authState === "authenticated" || acc.lightweightChat) ? `
+          ${state.platform === "android" && ANDROID_WORKSPACE_PROVIDERS.has(acc.providerId) ? `
+            <button class="action-icon-btn lightweight-toggle-btn ${hasConfiguredProxy && !acc.proxyDisabled ? "active" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-toggle-account-proxy="${escapeHtml(acc.uuid)}" title="${!hasConfiguredProxy ? "Atur proxy" : acc.proxyDisabled ? "Aktifkan proxy" : "Matikan proxy"}" aria-label="${!hasConfiguredProxy ? "Atur proxy" : acc.proxyDisabled ? "Aktifkan proxy" : "Matikan proxy"}" aria-pressed="${hasConfiguredProxy && !acc.proxyDisabled}" type="button">${ICON_BOLT}</button>
+          ` : (acc.providerId === "hark" || acc.providerId === "muse") && (acc.authState === "authenticated" || acc.lightweightChat) ? `
             <button class="action-icon-btn lightweight-toggle-btn ${acc.lightweightChat ? "active" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-toggle-lightweight-uuid="${escapeHtml(acc.uuid)}" data-lightweight-enabled="${acc.lightweightChat ? "1" : "0"}" title="${acc.lightweightChat ? t("当前为原生轻量单聊，点击切回网页端") : t("开启原生轻量单聊（省内存防遮挡）")}" aria-label="${tHtml("切换原生轻量单聊")}" type="button">${ICON_BOLT}</button>
           ` : ""}
           ${supportsCookieCopy ? `
@@ -5969,7 +5974,7 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
     <div class="mobile-im-header wx-mob-header">
       <div class="mobile-im-title">${APP_NAME}</div>
       <div class="mobile-im-header-actions">
-        ${state.platform === "android" && state.accounts.some((a) => a.providerId === "muse") ? `<button id="mobile-split-view-btn" class="mini-link-btn" type="button">Split View</button>` : ""}
+        ${state.platform === "android" && state.accounts.some((a) => ANDROID_WORKSPACE_PROVIDERS.has(a.providerId)) ? `<button id="mobile-split-view-btn" class="mini-link-btn" type="button">Split View</button>` : ""}
         <button id="mobile-quick-menu-btn" class="ghost-icon-btn mobile-plus-btn" type="button" title="${tHtml("快捷菜单")}" aria-label="${tHtml("快捷菜单")}">${ICON_PLUS}</button>
       </div>
       ${renderMobileQuickMenu(state)}
@@ -6191,6 +6196,7 @@ function renderDownloadToast(): string {
 }
 
 function usesNativeDirectStage(acc: AccountRecord | undefined): boolean {
+  if (snapshot?.platform === "android" && acc && ANDROID_WORKSPACE_PROVIDERS.has(acc.providerId)) return false;
   if (!acc) return false;
   if (acc.providerId === "xiaodou" || acc.providerId === "dot") return true;
   if (acc.authState !== "authenticated") return false;
@@ -8610,10 +8616,10 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   document.querySelector("#mobile-split-view-btn")?.addEventListener("click", async () => {
     if (modal.kind !== "none" || state.conflicts.length > 0) return;
-    const museSlots = state.accounts.filter((account) => account.providerId === "muse");
-    const slot = museSlots.find((account) => isSameKey(state.lastCommitted, account)) ?? museSlots[0];
+    const workspaceSlots = state.accounts.filter((account) => ANDROID_WORKSPACE_PROVIDERS.has(account.providerId));
+    const slot = workspaceSlots.find((account) => isSameKey(state.lastCommitted, account)) ?? workspaceSlots[0];
     if (slot) {
-      await callCommand("switch_account", { providerId: "muse", uuid: slot.uuid, workspaceView: true });
+      await callCommand("switch_account", { providerId: slot.providerId, uuid: slot.uuid, workspaceView: true });
     }
   });
 
@@ -12216,6 +12222,26 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     });
   });
 
+  document.querySelectorAll<HTMLButtonElement>("[data-toggle-account-proxy]").forEach((button) => {
+    button.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      const acc = state.accounts.find((item) => item.uuid === button.dataset.toggleAccountProxy && item.providerId === button.dataset.providerId);
+      if (!acc) return;
+      if (!acc.proxyUrl && !acc.proxyPoolId) {
+        button.closest(".row-ops")?.querySelector<HTMLButtonElement>("[data-rename-uuid]")?.click();
+        return;
+      }
+      button.disabled = true;
+      try {
+        await callCommand("rename_account", {
+          providerId: acc.providerId, uuid: acc.uuid, alias: "", proxyDisabled: !acc.proxyDisabled,
+        }, null);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  });
+
   document.querySelectorAll<HTMLButtonElement>("[data-toggle-lightweight-uuid]").forEach((btn) => {
     btn.addEventListener("click", async (ev) => {
       ev.stopPropagation();
@@ -13360,7 +13386,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
             proxyPoolId: supportsProxy ? proxyPoolId ?? "" : undefined,
             proxyPoolNodeId: supportsProxy ? proxyPoolNodeId ?? "" : undefined,
             proxyViaRelay,
-            proxyDisabled: state.platform === "android" && currentModal.account.providerId === "muse"
+            proxyDisabled: state.platform === "android" && ANDROID_WORKSPACE_PROVIDERS.has(currentModal.account.providerId)
               ? Boolean(currentModal.proxyDisabledDraft) : undefined,
           });
         if (
@@ -13924,14 +13950,14 @@ function groupModalVisualSignature(s: ManagerSnapshot): string {
 }
 
 async function bootstrap(): Promise<void> {
-  await listen<"add" | "settings">("workspace-navigation", (event) => {
-    if (event.payload === "settings") {
+  await listen<{ action: "add" | "settings"; providerId?: ProviderId }>("workspace-navigation", (event) => {
+    if (event.payload.action === "settings") {
       mobileTab = "me";
       render();
-    } else if (event.payload === "add") {
+    } else if (event.payload.action === "add") {
       mobileTab = "contacts";
       void setModal({
-        kind: "add", providerId: "muse", draft: "", proxyDraft: "",
+        kind: "add", providerId: event.payload.providerId ?? "muse", draft: "", proxyDraft: "",
         proxyViaRelayDraft: false, proxyPoolIdDraft: "", proxyPoolNodeIdDraft: "",
         timezoneDraft: "", cookieDraft: "",
       });
@@ -14231,6 +14257,10 @@ async function bootstrap(): Promise<void> {
   });
 
   snapshot = await invoke<ManagerSnapshot>("get_manager_state");
+  if (snapshot.platform === "android") {
+    mobileTab = "messages";
+    setChatPlatformFilter("all");
+  }
   document.documentElement.dataset.platform = snapshot.platform;
   syncAndroidDocumentZoom(clampUiZoomPercent(snapshot.settings.uiZoomPercent));
   applyTheme();

@@ -3,9 +3,11 @@ package com.ldjx.accountmanager
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.DownloadManager
+import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.res.Configuration
+import android.content.res.ColorStateList
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.content.Intent
@@ -14,6 +16,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.ColorDrawable
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -44,6 +47,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.ImageButton
+import android.widget.ScrollView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -52,7 +57,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
@@ -62,6 +66,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
+import com.ldjx.accountmanager.session.R
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -80,10 +85,12 @@ class AccountWebActivity : AppCompatActivity() {
 
     private lateinit var workspaceSidebar: WorkspaceSidebar
     private lateinit var workspaceToolbar: LinearLayout
-    private lateinit var workspaceToggle: Button
-    private lateinit var workspaceSettings: Button
-    private lateinit var workspaceExpand: Button
-    private lateinit var workspaceExit: Button
+    private lateinit var workspaceBack: ImageButton
+    private lateinit var workspaceReload: ImageButton
+    private lateinit var workspaceToggle: ImageButton
+    private lateinit var workspaceSettings: ImageButton
+    private lateinit var workspaceExpand: ImageButton
+    private lateinit var workspaceExit: ImageButton
     private var workspaceFullscreen = false
     private var workspaceRouteReady = false
     private var workspaceChecking = false
@@ -1183,15 +1190,24 @@ class AccountWebActivity : AppCompatActivity() {
         updateWorkspaceLayout()
     }
 
-    private fun workspaceButton(symbol: String, label: String, click: () -> Unit) = Button(this).apply {
-        text = symbol
+    private fun workspaceButton(icon: Int, label: String, click: () -> Unit) = ImageButton(this).apply {
+        setImageResource(icon)
         contentDescription = label
-        textSize = 18f
-        isAllCaps = false
-        minWidth = 0
-        minimumWidth = 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) tooltipText = label
+        scaleType = android.widget.ImageView.ScaleType.CENTER
         setPadding(0, 0, 0, 0)
+        val ripple = TypedValue()
+        if (theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)) {
+            setBackgroundResource(ripple.resourceId)
+        } else {
+            background = null
+        }
         setOnClickListener { click() }
+    }
+
+    private fun setRefreshReady(enabled: Boolean) {
+        refreshBtn.isEnabled = enabled
+        workspaceReload.isEnabled = enabled
     }
 
     private fun workspacePanelVisible(): Boolean = workspacePrefs.getBoolean(
@@ -1218,8 +1234,10 @@ class AccountWebActivity : AppCompatActivity() {
         workspaceToggle.visibility = if (split) View.VISIBLE else View.GONE
         workspaceSettings.visibility = if (split) View.VISIBLE else View.GONE
         workspaceExpand.visibility = if (split) View.VISIBLE else View.GONE
-        backBtn.layoutParams = LinearLayout.LayoutParams(if (split) dp(44) else -2, -2)
-        refreshBtn.layoutParams = LinearLayout.LayoutParams(if (split) dp(44) else -2, -2)
+        backBtn.visibility = if (split) View.GONE else View.VISIBLE
+        refreshBtn.visibility = if (split) View.GONE else View.VISIBLE
+        workspaceBack.visibility = if (split) View.VISIBLE else View.GONE
+        workspaceReload.visibility = if (split) View.VISIBLE else View.GONE
         // Match the workspace surface behind the spinner while the new WebView is hidden.
         (mainWebContainer.parent as? View)?.setBackgroundColor(
             if (split && spec?.workspaceDark == true) 0xFF171A29.toInt() else 0xFFF7F7F7.toInt(),
@@ -1228,10 +1246,9 @@ class AccountWebActivity : AppCompatActivity() {
             val dark = spec.workspaceDark
             workspaceToolbar.setBackgroundColor(if (dark) 0xFF171A29.toInt() else 0xFFF4F1FF.toInt())
             headerTitleView.setTextColor(if (dark) 0xFFF7F4FF.toInt() else 0xFF211536.toInt())
-            backBtn.text = "‹"
-            backBtn.contentDescription = "Kembali ke daftar akun"
-            refreshBtn.text = "↻"
-            refreshBtn.contentDescription = "Muat ulang Muse"
+            val tint = ColorStateList.valueOf(if (dark) 0xFFECE6FB.toInt() else 0xFF4F386E.toInt())
+            listOf(workspaceBack, workspaceToggle, workspaceReload, workspaceExpand, workspaceSettings, workspaceExit)
+                .forEach { it.imageTintList = tint }
             workspaceToggle.contentDescription = if (workspacePanelVisible()) "Sembunyikan sidebar" else "Tampilkan sidebar"
             renderWorkspaceSidebar()
         } else {
@@ -1254,7 +1271,7 @@ class AccountWebActivity : AppCompatActivity() {
             clearAndroidProxyOverride()
             workspaceRouteReady = false
             workspaceChecking = false
-            refreshBtn.isEnabled = false
+            setRefreshReady(false)
             workspaceSettings.isEnabled = false
             loadingView.visibility = View.VISIBLE
             headerTitleView.text = spec.workspaceSlots.firstOrNull { it.uuid == uuid }?.alias ?: "Muse"
@@ -1285,54 +1302,80 @@ class AccountWebActivity : AppCompatActivity() {
     private fun showWorkspaceSettings() {
         val spec = currentSpec ?: return
         val slot = spec.workspaceSlots.firstOrNull { it.uuid == spec.uuid } ?: return
+        val dark = spec.workspaceDark
+        val surface = if (dark) 0xFF1D2031.toInt() else 0xFFF8F4FF.toInt()
+        val primary = if (dark) 0xFFF4EEFF.toInt() else 0xFF29193E.toInt()
+        val muted = if (dark) 0xFFC6BCD5.toInt() else 0xFF615071.toInt()
+        val buttonColor = if (dark) 0xFF32274C.toInt() else 0xFFEDE2FF.toInt()
+        val dialog = Dialog(this).apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(10), dp(20), 0)
+            setPadding(dp(18), dp(12), dp(18), dp(16))
         }
+        val heading = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(this@AccountWebActivity).apply {
+                text = "Setting akun"
+                textSize = 19f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(primary)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(workspaceButton(R.drawable.workspace_close, "Tutup Setting") { dialog.dismiss() }.apply {
+                imageTintList = ColorStateList.valueOf(primary)
+            }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        }
+        content.addView(heading)
         val ipStatus = TextView(this).apply {
-            text = "Koneksi ${WorkspaceSidebar.connectionLabel(slot, workspaceVpnActive())}"
-            setPadding(0, 0, 0, dp(8))
+            text = "${slot.alias} · ${WorkspaceSidebar.connectionLabel(slot, workspaceVpnActive())}"
+            textSize = 14f
+            setTextColor(muted)
+            setPadding(0, 0, 0, dp(12))
         }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Setting · ${slot.alias}")
-            .setView(content)
-            .setNegativeButton("Tutup", null)
-            .create()
         content.addView(ipStatus)
         if (slot.proxyConfigured) {
-            content.addView(Button(this).apply {
-                text = if (slot.proxyEnabled) "Matikan proxy" else "Aktifkan proxy"
-                isAllCaps = false
-                setOnClickListener {
-                    dialog.dismiss()
-                    requestWorkspaceAction(if (slot.proxyEnabled) "proxy-off" else "proxy-on", slot.uuid)
-                }
+            content.addView(workspaceSettingAction(if (slot.proxyEnabled) "Matikan proxy" else "Aktifkan proxy", primary, buttonColor) {
+                dialog.dismiss()
+                requestWorkspaceAction(if (slot.proxyEnabled) "proxy-off" else "proxy-on", slot.uuid)
             })
         }
-        content.addView(Button(this).apply {
-            text = "Cek IP"
-            isAllCaps = false
-            isEnabled = workspaceRouteReady && !workspaceChecking
-            setOnClickListener {
-                isEnabled = false
-                ipStatus.text = "Memeriksa IP…"
-                checkWorkspaceIp(spec) { message ->
-                    ipStatus.text = message
-                    isEnabled = workspaceRouteReady
-                }
+        content.addView(workspaceSettingAction("Cek IP", primary, buttonColor) { button ->
+            button.isEnabled = false
+            ipStatus.text = "Memeriksa IP…"
+            checkWorkspaceIp(spec) { message ->
+                ipStatus.text = message
+                button.isEnabled = workspaceRouteReady
+            }
+        }.apply { isEnabled = workspaceRouteReady && !workspaceChecking })
+        content.addView(workspaceSettingAction("Buka di browser", primary, buttonColor) {
+            val url = Uri.parse(spec.entryUrl)
+            if (url.scheme == "https" && AccountSessionCoordinator.hostMatchesAllowed(url, spec.allowedHosts)) {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
+                    .onFailure { ipStatus.text = "Browser tidak dapat dibuka." }
             }
         })
-        content.addView(Button(this).apply {
-            text = "+ Tambah akun"
-            isAllCaps = false
-            setOnClickListener { dialog.dismiss(); requestWorkspaceAction("add") }
-        })
-        content.addView(Button(this).apply {
-            text = "Pengaturan aplikasi"
-            isAllCaps = false
-            setOnClickListener { dialog.dismiss(); requestWorkspaceAction("settings") }
-        })
+        content.addView(workspaceSettingAction("Tambah akun", primary, buttonColor) { dialog.dismiss(); requestWorkspaceAction("add") })
+        content.addView(workspaceSettingAction("Pengaturan aplikasi", primary, buttonColor) { dialog.dismiss(); requestWorkspaceAction("settings") })
+        val panel = ScrollView(this).apply {
+            background = GradientDrawable().apply { setColor(surface); cornerRadius = dp(18).toFloat() }
+            clipToOutline = true
+            addView(content)
+        }
+        dialog.setContentView(panel)
         dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(minOf(dp(420), resources.displayMetrics.widthPixels - dp(32)), -2)
+        }
+    }
+
+    private fun workspaceSettingAction(label: String, foreground: Int, fill: Int, click: (Button) -> Unit) = Button(this).apply {
+        text = label
+        textSize = 14f
+        isAllCaps = false
+        setTextColor(foreground)
+        background = GradientDrawable().apply { setColor(fill); cornerRadius = dp(10).toFloat() }
+        layoutParams = LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) }
+        setOnClickListener { click(this) }
     }
 
     private fun checkWorkspaceIp(spec: AndroidAccountSessionSpec, onResult: (String) -> Unit) {
@@ -1437,18 +1480,24 @@ class AccountWebActivity : AppCompatActivity() {
         }
 
         workspaceToolbar = topBar
-        workspaceToggle = workspaceButton("▥", "Tampilkan sidebar") {
+        workspaceBack = workspaceButton(R.drawable.workspace_back, "Kembali ke daftar akun") { backBtn.performClick() }
+        workspaceReload = workspaceButton(R.drawable.workspace_refresh, "Muat ulang akun") {
+            if (refreshBtn.isEnabled) refreshBtn.performClick()
+        }
+        workspaceToggle = workspaceButton(R.drawable.workspace_sidebar, "Tampilkan sidebar") {
             workspacePrefs.edit().putBoolean("sidebar_visible_${resources.configuration.orientation}", !workspacePanelVisible()).apply()
             updateWorkspaceLayout()
         }
-        workspaceExpand = workspaceButton("⛶", "Layar penuh") { setWorkspaceFullscreen(true) }
-        workspaceSettings = workspaceButton("⚙", "Setting akun") { showWorkspaceSettings() }
+        workspaceExpand = workspaceButton(R.drawable.workspace_expand, "Layar penuh") { setWorkspaceFullscreen(true) }
+        workspaceSettings = workspaceButton(R.drawable.workspace_gear, "Setting akun") { showWorkspaceSettings() }
         topBar.addView(backBtn)
-        topBar.addView(workspaceToggle, LinearLayout.LayoutParams(dp(44), -2))
+        topBar.addView(workspaceBack, LinearLayout.LayoutParams(dp(44), dp(48)))
+        topBar.addView(workspaceToggle, LinearLayout.LayoutParams(dp(44), dp(48)))
         topBar.addView(headerTitleView)
         topBar.addView(refreshBtn)
-        topBar.addView(workspaceExpand, LinearLayout.LayoutParams(dp(44), -2))
-        topBar.addView(workspaceSettings, LinearLayout.LayoutParams(dp(44), -2))
+        topBar.addView(workspaceReload, LinearLayout.LayoutParams(dp(44), dp(48)))
+        topBar.addView(workspaceExpand, LinearLayout.LayoutParams(dp(44), dp(48)))
+        topBar.addView(workspaceSettings, LinearLayout.LayoutParams(dp(44), dp(48)))
 
         val contentFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -1483,7 +1532,7 @@ class AccountWebActivity : AppCompatActivity() {
         }
         column.addView(topBar)
         column.addView(splitBody, LinearLayout.LayoutParams(-1, 0, 1f))
-        workspaceExit = workspaceButton("⛶", "Keluar layar penuh") { setWorkspaceFullscreen(false) }.apply {
+        workspaceExit = workspaceButton(R.drawable.workspace_collapse, "Keluar layar penuh") { setWorkspaceFullscreen(false) }.apply {
             visibility = View.GONE
         }
 
@@ -1669,7 +1718,7 @@ class AccountWebActivity : AppCompatActivity() {
         activeSessionGeneration.incrementAndGet()
         mainInputEnabled = false
         proxyFailureShown = false
-        refreshBtn.isEnabled = false
+        setRefreshReady(false)
         workspaceRouteReady = false
         workspaceChecking = false
         workspacePendingUuid = null
@@ -1695,7 +1744,7 @@ class AccountWebActivity : AppCompatActivity() {
             return
         }
 
-        if (spec.providerId == "muse" || !spec.proxyUrl.isNullOrBlank() || WorkspaceVpnRuntime.up) {
+        if (spec.workspaceSlots.isNotEmpty() || !spec.proxyUrl.isNullOrBlank() || WorkspaceVpnRuntime.up) {
             RecentAccountPages.clearAll()
         }
         val cached = RecentAccountPages.take(this, spec)
@@ -1919,7 +1968,7 @@ class AccountWebActivity : AppCompatActivity() {
                     failProxySession(spec, error)
                     return@acquire
                 }
-                refreshBtn.isEnabled = true
+                setRefreshReady(true)
                 workspaceRouteReady = true
                 renderWorkspaceSidebar()
                 if (restoredUrl == null) {
@@ -2281,7 +2330,7 @@ class AccountWebActivity : AppCompatActivity() {
     private fun releaseSessionViews(keepPage: Boolean = false) {
         val spec = currentSpec
         val view = mainWebView
-        val strictIsolation = spec?.providerId == "muse" || !spec?.proxyUrl.isNullOrBlank() || WorkspaceVpnRuntime.up
+        val strictIsolation = !spec?.workspaceSlots.isNullOrEmpty() || !spec?.proxyUrl.isNullOrBlank() || WorkspaceVpnRuntime.up
         val retain = !strictIsolation && keepPage && mainInputEnabled && popupWebView == null && committedAuthority != null &&
             view?.url?.let(Uri::parse)?.encodedAuthority == committedAuthority
         activeSessionGeneration.incrementAndGet()
@@ -2451,9 +2500,12 @@ class AccountWebActivity : AppCompatActivity() {
             AccountSessionCoordinator.emitExternalAuthUnavailable(
                 spec.switchSeq,
                 spec.viewInstanceId,
-                "Google OAuth 按政策需使用系统浏览器，请使用邮箱/手机号登录，或在账号设置中通过「导入 Cookie」载入登录态",
+                "Login Google memerlukan browser. Buka Setting akun, lalu pilih Buka di browser.",
                 raw,
             )
+            if (spec.workspaceSlots.isNotEmpty()) {
+                android.widget.Toast.makeText(this, "Login Google memerlukan browser. Buka Setting akun → Buka di browser.", android.widget.Toast.LENGTH_LONG).show()
+            }
             return true
         }
         if (shouldInterceptUrlAsDownload(uri, isRedirect)) {

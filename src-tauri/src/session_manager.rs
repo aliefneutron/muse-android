@@ -5737,7 +5737,7 @@ impl SessionManager {
           .accounts
           .iter()
           .filter(|a| {
-            a.auth_state == AuthState::Authenticated
+            !cfg!(target_os = "android") && a.auth_state == AuthState::Authenticated
               && (a.provider_id.is_cue()
                 || ((a.provider_id.is_xiaodou() || a.provider_id.is_dot()) && a.lightweight_chat))
           })
@@ -5790,7 +5790,10 @@ impl SessionManager {
 
     let candidate = {
       let mut locked = self.inner.lock().await;
-      if !locked.conflicts.is_empty() || locked.notice.is_some() {
+      if cfg!(target_os = "android") {
+        locked.selected_provider_id = ProviderId::muse();
+        None
+      } else if !locked.conflicts.is_empty() || locked.notice.is_some() {
         None
       } else if let Some(key) = locked.store.last_committed.clone() {
         let in_cleanup = locked.store.pending_cleanup.contains(&key);
@@ -6797,7 +6800,7 @@ impl SessionManager {
       updated.proxy_via_relay = false;
     }
 
-    if cfg!(target_os = "android") && provider_id.is_muse() {
+    if cfg!(target_os = "android") && provider_id.is_workspace_web() {
       if let Some(disabled) = proxy_disabled {
         updated.proxy_disabled = disabled;
       }
@@ -6874,7 +6877,7 @@ impl SessionManager {
     drop(locked);
     #[cfg(target_os = "android")]
     if reopen_workspace {
-      return self.open_muse_workspace(app, &uuid).await;
+      return self.open_workspace_account(app, provider_id.as_str(), &uuid).await;
     }
     if proxy_changed {
       let _ = self.sync_singbox_runtime(app).await;
@@ -7292,7 +7295,7 @@ impl SessionManager {
     // Android Muse checks its open slot on demand. The manager must not probe
     // every saved proxy at startup or whenever the account list is refreshed.
     #[cfg(target_os = "android")]
-    if provider_id.is_muse() {
+    if provider_id.is_workspace_web() {
       return Ok(Vec::new());
     }
     let spec = resolve_provider(&provider_id)
@@ -16140,6 +16143,11 @@ impl SessionManager {
   }
 
   pub async fn trigger_silent_sync(self: &Arc<Self>, app: &AppHandle, force: bool) {
+    // Android keeps only the open WebView active. Its in-page status probes
+    // do not need a second protocol connection for inactive accounts.
+    if cfg!(target_os = "android") {
+      return;
+    }
     let now = now_ms();
     let (isolate_same_proxy, interval_mins) = {
       let locked = self.inner.lock().await;
@@ -16198,7 +16206,6 @@ impl SessionManager {
           .iter()
           .filter(|a| {
             a.auth_state == AuthState::Authenticated
-              && !(cfg!(target_os = "android") && a.provider_id.is_muse())
               && a.lightweight_chat
               && (a.provider_id.is_hark()
                 || a.provider_id.is_muse()
@@ -16440,13 +16447,15 @@ impl SessionManager {
   }
 
   #[cfg(target_os = "android")]
-  pub async fn open_muse_workspace(
+  pub async fn open_workspace_account(
     self: &Arc<Self>,
     app: &AppHandle,
+    raw_provider: &str,
     raw_uuid: &str,
   ) -> Result<ManagerSnapshot, String> {
-    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "Akun Muse tidak ditemukan.".to_string())?;
-    let provider_id = ProviderId::parse("muse").expect("Muse is a built-in provider");
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "Akun tidak ditemukan.".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).filter(ProviderId::is_workspace_web)
+      .ok_or_else(|| "Layanan ini tidak tersedia di Split View.".to_string())?;
     self.switch_account_with_view(app, AccountKey { provider_id, uuid }, false, true).await
   }
 
@@ -16886,7 +16895,8 @@ impl SessionManager {
         locked.selected_provider_id = key.provider_id.clone();
         locked.notice = None;
         self.hide_foreground_slot(app, next_seq, &mut locked).await;
-        if !_force_webview && Self::uses_native_direct_stage(&acc) {
+        if !_force_webview && !(cfg!(target_os = "android") && acc.provider_id.is_workspace_web())
+          && Self::uses_native_direct_stage(&acc) {
           locked.active_slot = Some(ActiveSessionSlot {
             account_key: key.clone(),
             view_instance_id,
@@ -18581,9 +18591,9 @@ impl SessionManager {
     #[cfg(target_os = "android")]
     let (workspace_slots, workspace_dark) = {
       let locked = self.inner.lock().await;
-      let slots = if account.provider_id.is_muse() {
+      let slots = if account.provider_id.is_workspace_web() {
         locked.store.accounts.iter()
-          .filter(|slot| slot.provider_id.is_muse())
+          .filter(|slot| slot.provider_id.is_workspace_web())
           .map(|slot| tauri_plugin_account_session::WorkspaceSlotSummary {
             uuid: slot.uuid.clone(),
             alias: slot.alias.clone(),
@@ -18849,13 +18859,13 @@ impl SessionManager {
         let current = self.current_seq.load(Ordering::SeqCst) == switch_seq
           && locked.active_slot.as_ref().is_some_and(|slot| {
             slot.switch_seq == switch_seq && slot.view_instance_id == view_instance_id
-              && slot.account_key.provider_id.is_muse()
+              && slot.account_key.provider_id.is_workspace_web()
           });
         if !current { return; }
         if action == "switch" {
           let account = uuid.as_ref().and_then(|uuid| {
             locked.store.accounts.iter().find(|slot| {
-              slot.provider_id.is_muse() && &slot.uuid == uuid
+              slot.provider_id.is_workspace_web() && &slot.uuid == uuid
                 && !locked.store.pending_cleanup.contains(&AccountKey {
                   provider_id: slot.provider_id.clone(),
                   uuid: slot.uuid.clone(),
@@ -18864,7 +18874,7 @@ impl SessionManager {
           });
           let Some(account) = account.filter(|_| locked.conflicts.is_empty()) else {
             self.hide_foreground_slot(app, switch_seq, &mut locked).await;
-            locked.notice = Some("Akun Muse yang dipilih tidak dapat dibuka.".to_string());
+            locked.notice = Some("Akun yang dipilih tidak dapat dibuka.".to_string());
             let snapshot = Self::snapshot_from_locked(&locked);
             drop(locked);
             self.emit_snapshot(app, &snapshot);
@@ -18895,7 +18905,7 @@ impl SessionManager {
             let _ = crate::platform::mobile::close_active_session(app, next_seq).await;
             locked.active_slot = None;
             if locked.notice.is_none() {
-              locked.notice = Some("Akun Muse gagal dimuat. Coba buka lagi dari daftar akun.".to_string());
+              locked.notice = Some("Akun gagal dimuat. Coba buka lagi dari daftar akun.".to_string());
             }
           }
           let snapshot = Self::snapshot_from_locked(&locked);
@@ -18903,12 +18913,11 @@ impl SessionManager {
           self.emit_snapshot(app, &snapshot);
         } else if action == "proxy-on" || action == "proxy-off" {
           let Some(uuid) = uuid else { return; };
-          if !locked.active_slot.as_ref().is_some_and(|slot| slot.account_key.uuid == uuid) {
-            return;
-          }
+          let Some(provider_id) = locked.active_slot.as_ref().filter(|slot| slot.account_key.uuid == uuid)
+            .map(|slot| slot.account_key.provider_id.clone()) else { return; };
           drop(locked);
           match self.update_account_settings(
-            app, "muse", &uuid, "", None, None, None, None, None, Some(action == "proxy-off"),
+            app, provider_id.as_str(), &uuid, "", None, None, None, None, None, Some(action == "proxy-off"),
           ).await {
             Ok(snapshot) => self.emit_snapshot(app, &snapshot),
             Err(_) => {
@@ -18922,11 +18931,12 @@ impl SessionManager {
             }
           }
         } else if action == "add" || action == "settings" {
+          let provider_id = locked.active_slot.as_ref().map(|slot| slot.account_key.provider_id.clone());
           self.hide_foreground_slot(app, switch_seq, &mut locked).await;
           let snapshot = Self::snapshot_from_locked(&locked);
           drop(locked);
           self.emit_snapshot(app, &snapshot);
-          let _ = app.emit("workspace-navigation", action);
+          let _ = app.emit("workspace-navigation", serde_json::json!({ "action": action, "providerId": provider_id }));
         }
       }
       MobileSessionEvent::PageCommitVisible {

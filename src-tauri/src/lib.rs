@@ -660,8 +660,8 @@ async fn switch_account(
   workspace_view: Option<bool>,
 ) -> Result<ManagerSnapshot, String> {
   #[cfg(target_os = "android")]
-  if workspace_view.unwrap_or(false) && provider_id == "muse" {
-    return mgr.open_muse_workspace(&app, &uuid).await;
+  if workspace_view.unwrap_or(false) && crate::providers::ProviderId::parse(&provider_id).is_some_and(|id| id.is_workspace_web()) {
+    return mgr.open_workspace_account(&app, &provider_id, &uuid).await;
   }
   #[cfg(not(target_os = "android"))]
   let _ = workspace_view;

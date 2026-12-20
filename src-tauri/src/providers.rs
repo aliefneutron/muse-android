@@ -43,6 +43,10 @@ impl ProviderId {
     self.0 == "muse"
   }
 
+  pub fn is_workspace_web(&self) -> bool {
+    matches!(self.as_str(), "muse" | "chatgpt" | "dola" | "flow")
+  }
+
   pub fn is_hark(&self) -> bool {
     self.0 == "hark"
   }
@@ -73,7 +77,7 @@ impl ProviderId {
   }
 
   pub fn is_builtin(&self) -> bool {
-    self.is_muse() || self.is_hark() || self.is_cue() || self.is_xiaodou() || self.is_dot()
+    self.is_workspace_web() || self.is_hark() || self.is_cue() || self.is_xiaodou() || self.is_dot()
   }
 
   pub fn is_custom(&self) -> bool {
@@ -87,6 +91,9 @@ impl ProviderId {
       || clean == "cue"
       || clean == "xiaodou"
       || clean == "dot"
+      || clean == "chatgpt"
+      || clean == "dola"
+      || clean == "flow"
       || clean == "api"
       || clean == "cli"
     {
@@ -127,6 +134,18 @@ pub struct ProviderInfo {
 pub struct ProviderSpec {
   pub info: ProviderInfo,
   pub allowed_hosts: Vec<String>,
+}
+
+fn workspace_web_provider(id: &str, name: &str, entry: &str, origin: &str, hosts: &[&str], methods: &[&str]) -> ProviderSpec {
+  ProviderSpec {
+    info: ProviderInfo {
+      id: ProviderId(id.to_string()), name: name.to_string(), short_name: name.to_string(),
+      enabled: true, status_text: "Aktif".to_string(), entry_url: entry.to_string(),
+      homepage_url: entry.to_string(), callback_origins: vec![origin.to_string()],
+      verified_methods: methods.iter().map(|value| (*value).to_string()).collect(), is_custom: false,
+    },
+    allowed_hosts: hosts.iter().map(|value| (*value).to_string()).collect(),
+  }
 }
 
 pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
@@ -294,6 +313,12 @@ pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
         "idmsa.apple.com".to_string(),
       ],
     },
+    workspace_web_provider("chatgpt", "ChatGPT", "https://chatgpt.com/", "https://chatgpt.com",
+      &["chatgpt.com", "openai.com", "appleid.apple.com", "idmsa.apple.com"], &["email", "cookie"]),
+    workspace_web_provider("dola", "Dola", "https://www.dola.com/chat/", "https://www.dola.com",
+      &["dola.com", "cici.com", "tiktok.com"], &["email", "cookie"]),
+    workspace_web_provider("flow", "Flow", "https://flow.google.com/", "https://flow.google.com",
+      &["flow.google.com", "flow.google", "labs.google", "labs.google.com"], &["google", "cookie"]),
   ]
 }
 
@@ -371,6 +396,13 @@ pub fn resolve_provider(id: &ProviderId) -> Option<ProviderSpec> {
 pub fn all_provider_infos() -> Vec<ProviderInfo> {
   let mut list: Vec<ProviderInfo> = builtin_provider_specs()
     .into_iter()
+    .filter(|spec| {
+      if cfg!(target_os = "android") {
+        spec.info.id.is_workspace_web()
+      } else {
+        spec.info.id.is_muse() || !spec.info.id.is_workspace_web()
+      }
+    })
     .map(|p| p.info)
     .collect();
   if let Ok(guard) = custom_registry().read() {

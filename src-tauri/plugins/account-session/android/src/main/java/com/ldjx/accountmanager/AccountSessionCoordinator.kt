@@ -83,7 +83,7 @@ object AccountSessionCoordinator {
     fun canReuseWorkspace(viewInstanceId: Long): Boolean = synchronized(lock) {
         val spec = activeSpec ?: return@synchronized false
         val activity = activityRef?.get() ?: return@synchronized false
-        spec.providerId == "muse" && spec.viewInstanceId == viewInstanceId &&
+        spec.workspaceSlots.isNotEmpty() && spec.viewInstanceId == viewInstanceId &&
             !activity.isFinishing && !activity.isDestroyed
     }
 
