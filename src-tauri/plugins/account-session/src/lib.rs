@@ -60,6 +60,8 @@ pub struct OpenMobileAccountPayload {
   pub workspace_slots: Vec<WorkspaceSlotSummary>,
   #[cfg(target_os = "android")]
   pub workspace_dark: bool,
+  #[cfg(target_os = "android")]
+  pub workspace_from_view_id: Option<u64>,
 }
 
 #[cfg(mobile)]

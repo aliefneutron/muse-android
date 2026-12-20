@@ -52,6 +52,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
@@ -86,7 +87,7 @@ class AccountWebActivity : AppCompatActivity() {
     private var workspaceFullscreen = false
     private var workspaceRouteReady = false
     private var workspaceChecking = false
-    private var workspaceCheckError: String? = null
+    private var workspacePendingUuid: String? = null
     private var workspaceActionTime = -1000L
     private val workspacePrefs by lazy { getSharedPreferences("workspace_layout", MODE_PRIVATE) }
 
@@ -1237,45 +1238,113 @@ class AccountWebActivity : AppCompatActivity() {
 
     private fun requestWorkspaceAction(action: String, uuid: String? = null) {
         val spec = currentSpec ?: return
-        if (spec.workspaceSlots.isEmpty()) return
+        if (spec.workspaceSlots.isEmpty() || workspacePendingUuid != null) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - workspaceActionTime < 700) return
         workspaceActionTime = now
+        if (action == "switch" && uuid != null && uuid != spec.uuid) {
+            workspacePendingUuid = uuid
+            releaseSessionViews()
+            // Keep the sidebar and the source token while Rust prepares the next profile.
+            currentSpec = spec
+            clearAndroidProxyOverride()
+            workspaceRouteReady = false
+            workspaceChecking = false
+            refreshBtn.isEnabled = false
+            workspaceSettings.isEnabled = false
+            loadingView.visibility = View.VISIBLE
+            headerTitleView.text = spec.workspaceSlots.firstOrNull { it.uuid == uuid }?.alias ?: "Muse"
+            renderWorkspaceSidebar()
+            uiHandler.postDelayed({
+                if (currentSpec === spec && workspacePendingUuid == uuid && !isFinishing) {
+                    failProxySession(spec, "Pergantian akun tidak selesai. Buka kembali akun dari daftar.")
+                }
+            }, 30_000)
+        }
         AccountSessionCoordinator.emitWorkspaceAction(spec, action, uuid)
+    }
+
+    private fun workspaceVpnActive(): Boolean {
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        return connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
     }
 
     private fun renderWorkspaceSidebar() {
         val spec = currentSpec ?: return
         if (spec.workspaceSlots.isEmpty()) return
-        val connectivity = getSystemService(ConnectivityManager::class.java)
-        val vpn = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
-            ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-        workspaceSidebar.render(spec, vpn, workspaceRouteReady, workspaceChecking, workspaceCheckError,
-            onSwitch = { requestWorkspaceAction("switch", it) },
-            onCheck = ::checkWorkspaceIp,
-            onProxyChange = { enabled ->
-                WorkspaceSidebar.forget(spec.uuid)
-                requestWorkspaceAction(if (enabled) "proxy-on" else "proxy-off", spec.uuid)
-            },
-            onAdd = { requestWorkspaceAction("add") },
-        )
+        workspaceSidebar.render(spec, workspaceVpnActive(), workspacePendingUuid) {
+            requestWorkspaceAction("switch", it)
+        }
     }
 
-    private fun checkWorkspaceIp() {
+    private fun showWorkspaceSettings() {
         val spec = currentSpec ?: return
-        if (!workspaceRouteReady || workspaceChecking || spec.workspaceSlots.isEmpty()) return
+        val slot = spec.workspaceSlots.firstOrNull { it.uuid == spec.uuid } ?: return
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), 0)
+        }
+        val ipStatus = TextView(this).apply {
+            text = "Koneksi ${WorkspaceSidebar.connectionLabel(slot, workspaceVpnActive())}"
+            setPadding(0, 0, 0, dp(8))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Setting · ${slot.alias}")
+            .setView(content)
+            .setNegativeButton("Tutup", null)
+            .create()
+        content.addView(ipStatus)
+        if (slot.proxyConfigured) {
+            content.addView(Button(this).apply {
+                text = if (slot.proxyEnabled) "Matikan proxy" else "Aktifkan proxy"
+                isAllCaps = false
+                setOnClickListener {
+                    dialog.dismiss()
+                    requestWorkspaceAction(if (slot.proxyEnabled) "proxy-off" else "proxy-on", slot.uuid)
+                }
+            })
+        }
+        content.addView(Button(this).apply {
+            text = "Cek IP"
+            isAllCaps = false
+            isEnabled = workspaceRouteReady && !workspaceChecking
+            setOnClickListener {
+                isEnabled = false
+                ipStatus.text = "Memeriksa IP…"
+                checkWorkspaceIp(spec) { message ->
+                    ipStatus.text = message
+                    isEnabled = workspaceRouteReady
+                }
+            }
+        })
+        content.addView(Button(this).apply {
+            text = "+ Tambah akun"
+            isAllCaps = false
+            setOnClickListener { dialog.dismiss(); requestWorkspaceAction("add") }
+        })
+        content.addView(Button(this).apply {
+            text = "Pengaturan aplikasi"
+            isAllCaps = false
+            setOnClickListener { dialog.dismiss(); requestWorkspaceAction("settings") }
+        })
+        dialog.show()
+    }
+
+    private fun checkWorkspaceIp(spec: AndroidAccountSessionSpec, onResult: (String) -> Unit) {
+        if (currentSpec !== spec || !workspaceRouteReady || workspaceChecking) {
+            onResult("Koneksi akun belum siap.")
+            return
+        }
         val proxy = resolveJavaNetProxy(spec.proxyUrl)
         if (!spec.proxyUrl.isNullOrBlank() && proxy == null) {
-            workspaceCheckError = "Proxy tidak tersedia"
-            renderWorkspaceSidebar()
+            onResult("Proxy tidak tersedia")
             return
         }
         val generation = activeSessionGeneration.get()
         val connectivity = getSystemService(ConnectivityManager::class.java)
         val network = connectivity.activeNetwork
         workspaceChecking = true
-        workspaceCheckError = null
-        renderWorkspaceSidebar()
         downloadExecutor.execute {
             val result = runCatching {
                 val ip = WorkspaceIpCheck.read(proxy)
@@ -1285,13 +1354,11 @@ class AccountWebActivity : AppCompatActivity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed || currentSpec !== spec || activeSessionGeneration.get() != generation) return@runOnUiThread
                 workspaceChecking = false
-                result.onSuccess { WorkspaceSidebar.remember(spec.uuid, it) }
+                result.onSuccess { onResult("IP ${it.ip} · ${it.country}") }
                     .onFailure {
-                        WorkspaceSidebar.forget(spec.uuid)
                         val detail = it.message?.takeIf { msg -> msg.matches(Regex("HTTP [0-9]{3}")) }
-                        workspaceCheckError = if (detail == null) "Cek IP gagal" else "Cek IP gagal ($detail)"
+                        onResult(if (detail == null) "Cek IP gagal" else "Cek IP gagal ($detail)")
                     }
-                renderWorkspaceSidebar()
             }
         }
     }
@@ -1371,7 +1438,7 @@ class AccountWebActivity : AppCompatActivity() {
             updateWorkspaceLayout()
         }
         workspaceExpand = workspaceButton("⛶", "Layar penuh") { setWorkspaceFullscreen(true) }
-        workspaceSettings = workspaceButton("⚙", "Pengaturan workspace") { requestWorkspaceAction("settings") }
+        workspaceSettings = workspaceButton("⚙", "Setting akun") { showWorkspaceSettings() }
         topBar.addView(backBtn)
         topBar.addView(workspaceToggle, LinearLayout.LayoutParams(dp(44), -2))
         topBar.addView(headerTitleView)
@@ -1601,7 +1668,8 @@ class AccountWebActivity : AppCompatActivity() {
         refreshBtn.isEnabled = false
         workspaceRouteReady = false
         workspaceChecking = false
-        workspaceCheckError = null
+        workspacePendingUuid = null
+        workspaceSettings.isEnabled = true
         workspaceFullscreen = false
         backBtn.text = AccountSessionLanguage.text("← 账号", "← Accounts")
         refreshBtn.text = AccountSessionLanguage.text("刷新", "Refresh")
@@ -2028,6 +2096,7 @@ class AccountWebActivity : AppCompatActivity() {
             return
         }
         val wv = mainWebView ?: return
+        if (workspacePendingUuid != null) return
         headerTitleView.text = title
         loadingView.visibility = View.GONE
         wv.visibility = View.VISIBLE

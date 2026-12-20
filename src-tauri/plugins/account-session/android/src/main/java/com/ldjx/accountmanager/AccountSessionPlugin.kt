@@ -75,6 +75,7 @@ class OpenSessionArgs {
     var isColdStart: Boolean = false
     var workspaceSlots: Array<WorkspaceSlotArg> = emptyArray()
     var workspaceDark: Boolean = false
+    var workspaceFromViewId: Long? = null
 }
 
 @InvokeArg
@@ -244,6 +245,12 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                             invoke.reject("已提交账号的 Profile 不存在")
                             return@runOnUiThread
                         }
+                    }
+
+                    val previousWorkspace = args.workspaceFromViewId
+                    if (previousWorkspace != null && !AccountSessionCoordinator.canReuseWorkspace(previousWorkspace)) {
+                        invoke.reject("Workspace sudah ditutup.")
+                        return@runOnUiThread
                     }
 
                     val spec = AndroidAccountSessionSpec(

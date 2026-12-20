@@ -10677,6 +10677,8 @@ impl SessionManager {
         workspace_slots: Vec::new(),
         #[cfg(target_os = "android")]
         workspace_dark: false,
+        #[cfg(target_os = "android")]
+        workspace_from_view_id: None,
       };
       if let Err(err) = crate::platform::mobile::open_account_session(app, payload).await {
         let mut locked = self.inner.lock().await;
@@ -16915,7 +16917,7 @@ impl SessionManager {
       };
 
       self
-        .open_mobile_session(app, account_record, next_seq, view_instance_id, is_cold_start)
+        .open_mobile_session(app, account_record, next_seq, view_instance_id, is_cold_start, None)
         .await
     }
   }
@@ -18493,6 +18495,7 @@ impl SessionManager {
     expected_seq: u64,
     view_instance_id: u64,
     is_cold_start: bool,
+    _workspace_from_view_id: Option<u64>,
   ) -> Result<ManagerSnapshot, String> {
     let caps = match crate::platform::mobile::check_capabilities(app).await {
       Ok(c) => c,
@@ -18612,6 +18615,8 @@ impl SessionManager {
       workspace_slots,
       #[cfg(target_os = "android")]
       workspace_dark,
+      #[cfg(target_os = "android")]
+      workspace_from_view_id: _workspace_from_view_id,
     };
 
     if let Err(err) = crate::platform::mobile::open_account_session(app, payload).await {
@@ -18848,14 +18853,54 @@ impl SessionManager {
           });
         if !current { return; }
         if action == "switch" {
-          let Some(uuid) = uuid else { return; };
-          if !locked.store.accounts.iter().any(|slot| slot.provider_id.is_muse() && slot.uuid == uuid) {
+          let account = uuid.as_ref().and_then(|uuid| {
+            locked.store.accounts.iter().find(|slot| {
+              slot.provider_id.is_muse() && &slot.uuid == uuid
+                && !locked.store.pending_cleanup.contains(&AccountKey {
+                  provider_id: slot.provider_id.clone(),
+                  uuid: slot.uuid.clone(),
+                })
+            }).cloned()
+          });
+          let Some(account) = account.filter(|_| locked.conflicts.is_empty()) else {
+            self.hide_foreground_slot(app, switch_seq, &mut locked).await;
+            locked.notice = Some("Akun Muse yang dipilih tidak dapat dibuka.".to_string());
+            let snapshot = Self::snapshot_from_locked(&locked);
+            drop(locked);
+            self.emit_snapshot(app, &snapshot);
+            return;
+          };
+          let next_seq = switch_seq + 1;
+          if self.current_seq.compare_exchange(switch_seq, next_seq, Ordering::SeqCst, Ordering::SeqCst).is_err() {
             return;
           }
+          let next_view_id = self.view_counter.fetch_add(1, Ordering::SeqCst);
+          locked.active_slot = None;
+          locked.active_group_id = None;
+          locked.pending_external_auth = None;
+          locked.selected_provider_id = account.provider_id.clone();
+          locked.notice = None;
+          self.active_view_id.store(0, Ordering::SeqCst);
           drop(locked);
-          if let Ok(snapshot) = self.open_muse_workspace(app, &uuid).await {
-            self.emit_snapshot(app, &snapshot);
+
+          // Android reuses the Activity identified by the previous view. The
+          // selected slot still gets its own WebView and verified UUID profile.
+          let result = self.open_mobile_session(
+            app, account, next_seq, next_view_id, false, Some(view_instance_id),
+          ).await;
+          let mut locked = self.inner.lock().await;
+          if self.current_seq.load(Ordering::SeqCst) != next_seq { return; }
+          let opened = locked.active_slot.as_ref().is_some_and(|slot| slot.switch_seq == next_seq);
+          if result.is_err() || !opened {
+            let _ = crate::platform::mobile::close_active_session(app, next_seq).await;
+            locked.active_slot = None;
+            if locked.notice.is_none() {
+              locked.notice = Some("Akun Muse gagal dimuat. Coba buka lagi dari daftar akun.".to_string());
+            }
           }
+          let snapshot = Self::snapshot_from_locked(&locked);
+          drop(locked);
+          self.emit_snapshot(app, &snapshot);
         } else if action == "proxy-on" || action == "proxy-off" {
           let Some(uuid) = uuid else { return; };
           if !locked.active_slot.as_ref().is_some_and(|slot| slot.account_key.uuid == uuid) {
