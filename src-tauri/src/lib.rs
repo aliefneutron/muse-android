@@ -655,7 +655,14 @@ async fn switch_account(
   mgr: State<'_, Arc<SessionManager>>,
   provider_id: String,
   uuid: String,
+  workspace_view: Option<bool>,
 ) -> Result<ManagerSnapshot, String> {
+  #[cfg(target_os = "android")]
+  if workspace_view.unwrap_or(false) && provider_id == "muse" {
+    return mgr.open_muse_workspace(&app, &uuid).await;
+  }
+  #[cfg(not(target_os = "android"))]
+  let _ = workspace_view;
   mgr.switch_account(&app, &provider_id, &uuid).await
 }
 

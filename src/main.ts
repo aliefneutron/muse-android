@@ -5955,6 +5955,7 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
     <div class="mobile-im-header wx-mob-header">
       <div class="mobile-im-title">${APP_NAME}</div>
       <div class="mobile-im-header-actions">
+        ${state.platform === "android" && state.accounts.some((a) => a.providerId === "muse") ? `<button id="mobile-split-view-btn" class="mini-link-btn" type="button">Split View</button>` : ""}
         <button id="mobile-quick-menu-btn" class="ghost-icon-btn mobile-plus-btn" type="button" title="${tHtml("快捷菜单")}" aria-label="${tHtml("快捷菜单")}">${ICON_PLUS}</button>
       </div>
       ${renderMobileQuickMenu(state)}
@@ -8591,6 +8592,15 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       saveCollapsedMobileGroups();
       rerenderPreservingScroll();
     });
+  });
+
+  document.querySelector("#mobile-split-view-btn")?.addEventListener("click", async () => {
+    if (modal.kind !== "none" || state.conflicts.length > 0) return;
+    const museSlots = state.accounts.filter((account) => account.providerId === "muse");
+    const slot = museSlots.find((account) => isSameKey(state.lastCommitted, account)) ?? museSlots[0];
+    if (slot) {
+      await callCommand("switch_account", { providerId: "muse", uuid: slot.uuid, workspaceView: true });
+    }
   });
 
   document.querySelector("#mobile-quick-menu-btn")?.addEventListener("click", (ev) => {
@@ -13893,6 +13903,20 @@ function groupModalVisualSignature(s: ManagerSnapshot): string {
 }
 
 async function bootstrap(): Promise<void> {
+  await listen<"add" | "settings">("workspace-navigation", (event) => {
+    if (event.payload === "settings") {
+      mobileTab = "me";
+      render();
+    } else if (event.payload === "add") {
+      mobileTab = "contacts";
+      void setModal({
+        kind: "add", providerId: "muse", draft: "", proxyDraft: "",
+        proxyViaRelayDraft: false, proxyPoolIdDraft: "", proxyPoolNodeIdDraft: "",
+        timezoneDraft: "", cookieDraft: "",
+      });
+    }
+  });
+
   await listen<ManagerSnapshot>("manager-state-changed", (event) => {
     const prevSnapshot = snapshot;
     const nextSnapshot = event.payload;

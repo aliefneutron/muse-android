@@ -29,6 +29,15 @@ pub async fn open_workspace_webshare(app: &AppHandle, dark: bool) -> Result<serd
     .await.map_err(|_| "Webshare tidak dapat dibuka".to_string())
 }
 
+#[cfg(target_os = "android")]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceSlotSummary {
+  pub uuid: String,
+  pub alias: String,
+  pub proxy_configured: bool,
+}
+
 #[cfg(mobile)]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +55,10 @@ pub struct OpenMobileAccountPayload {
   pub switch_seq: u64,
   pub view_instance_id: u64,
   pub is_cold_start: bool,
+  #[cfg(target_os = "android")]
+  pub workspace_slots: Vec<WorkspaceSlotSummary>,
+  #[cfg(target_os = "android")]
+  pub workspace_dark: bool,
 }
 
 #[cfg(mobile)]
@@ -60,6 +73,15 @@ pub struct MobileCapabilitiesResponse {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum MobileSessionEvent {
+  #[cfg(target_os = "android")]
+  #[serde(rename_all = "camelCase")]
+  WorkspaceAction {
+    switch_seq: u64,
+    view_instance_id: u64,
+    action: String,
+    #[serde(default)]
+    uuid: Option<String>,
+  },
   #[serde(rename_all = "camelCase")]
   PageCommitVisible {
     provider_id: String,

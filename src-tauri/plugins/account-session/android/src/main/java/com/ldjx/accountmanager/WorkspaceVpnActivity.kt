@@ -26,9 +26,6 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import org.json.JSONObject
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
 
 class WorkspaceVpnActivity : AppCompatActivity() {
     private lateinit var statusView: TextView
@@ -164,39 +161,17 @@ class WorkspaceVpnActivity : AppCompatActivity() {
         WorkspaceVpnRuntime.ipResult = "Memeriksa koneksi VPN…"
         refresh()
         WorkspaceVpnRuntime.worker.execute {
-            var connection: HttpsURLConnection? = null
             try {
                 val cm = getSystemService(ConnectivityManager::class.java)
                 check(cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true)
                 check(WorkspaceVpnRuntime.up)
-                connection = URL("https://api.country.is/").openConnection() as HttpsURLConnection
-                connection!!.apply {
-                    connectTimeout = 12000; readTimeout = 12000; useCaches = false; instanceFollowRedirects = false
-                    setRequestProperty("Accept", "application/json")
-                }
-                check(connection!!.responseCode == 200)
-                val raw = connection!!.inputStream.use { stream ->
-                    val buffer = ByteArray(8193)
-                    var used = 0
-                    while (used < buffer.size) {
-                        val n = stream.read(buffer, used, buffer.size - used)
-                        if (n < 0) break
-                        used += n
-                    }
-                    check(used <= 8192)
-                    buffer.copyOf(used).toString(Charsets.UTF_8)
-                }
+                val (ip, country) = WorkspaceIpCheck.read()
                 check(WorkspaceVpnRuntime.up && cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true)
-                val data = JSONObject(raw)
-                val ip = data.getString("ip")
-                val country = data.getString("country")
-                check(ip.length <= 64 && ip.matches(Regex("[0-9a-fA-F:.]+")) && country.matches(Regex("[A-Z]{2}")))
                 WorkspaceVpnRuntime.ipResult = "IP VPN: $ip\nNegara: $country" + if (country == "US") " · Amerika Serikat" else " · bukan Amerika Serikat"
                 WorkspaceVpnRuntime.status = "Tunnel aktif; akses HTTPS berhasil diperiksa."
             } catch (_: Exception) {
                 WorkspaceVpnRuntime.ipResult = "Cek IP gagal. Lokasi dan akses internet VPN belum terverifikasi."
             } finally {
-                connection?.disconnect()
                 runOnUiThread { checking = false; refresh() }
             }
         }

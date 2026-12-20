@@ -51,6 +51,13 @@ class SubscribeEventsArgs {
 }
 
 @InvokeArg
+class WorkspaceSlotArg {
+    var uuid: String = ""
+    var alias: String = ""
+    var proxyConfigured: Boolean = false
+}
+
+@InvokeArg
 class OpenSessionArgs {
     var providerId: String = ""
     var providerName: String = ""
@@ -65,6 +72,8 @@ class OpenSessionArgs {
     var switchSeq: Long = 0L
     var viewInstanceId: Long = 0L
     var isColdStart: Boolean = false
+    var workspaceSlots: Array<WorkspaceSlotArg> = emptyArray()
+    var workspaceDark: Boolean = false
 }
 
 @InvokeArg
@@ -250,6 +259,8 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                         switchSeq = args.switchSeq,
                         viewInstanceId = args.viewInstanceId,
                         isColdStart = args.isColdStart,
+                        workspaceSlots = args.workspaceSlots.map { WorkspaceSlot(it.uuid, it.alias, it.proxyConfigured) },
+                        workspaceDark = args.workspaceDark,
                     )
 
                     val existing = AccountSessionCoordinator.beginSession(spec)

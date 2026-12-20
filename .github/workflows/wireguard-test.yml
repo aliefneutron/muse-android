@@ -22,7 +22,7 @@ jobs:
       BUILD_TOOLS: 37.0.0
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_PROFILE_DEV_STRIP: debuginfo
-      APK_NAME: Muse-Workspace-0.6.6-Proxy-Fix-arm64-test.apk
+      APK_NAME: Muse-Workspace-0.7.0-Split-View-arm64-test.apk
     steps:
       - uses: actions/checkout@v7
         with:

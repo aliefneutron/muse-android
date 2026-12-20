@@ -10647,6 +10647,10 @@ impl SessionManager {
         switch_seq: expected_seq,
         view_instance_id,
         is_cold_start: false,
+        #[cfg(target_os = "android")]
+        workspace_slots: Vec::new(),
+        #[cfg(target_os = "android")]
+        workspace_dark: false,
       };
       if let Err(err) = crate::platform::mobile::open_account_session(app, payload).await {
         let mut locked = self.inner.lock().await;
@@ -16397,6 +16401,27 @@ impl SessionManager {
     key: AccountKey,
     is_cold_start: bool,
   ) -> Result<ManagerSnapshot, String> {
+    self.switch_account_with_view(app, key, is_cold_start, false).await
+  }
+
+  #[cfg(target_os = "android")]
+  pub async fn open_muse_workspace(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    raw_uuid: &str,
+  ) -> Result<ManagerSnapshot, String> {
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "Akun Muse tidak ditemukan.".to_string())?;
+    let provider_id = ProviderId::parse("muse").expect("Muse is a built-in provider");
+    self.switch_account_with_view(app, AccountKey { provider_id, uuid }, false, true).await
+  }
+
+  async fn switch_account_with_view(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    key: AccountKey,
+    is_cold_start: bool,
+    _force_webview: bool,
+  ) -> Result<ManagerSnapshot, String> {
     {
       let locked = self.inner.lock().await;
       if locked.active_group_id.is_none() {
@@ -16824,7 +16849,7 @@ impl SessionManager {
         locked.selected_provider_id = key.provider_id.clone();
         locked.notice = None;
         self.hide_foreground_slot(app, next_seq, &mut locked).await;
-        if Self::uses_native_direct_stage(&acc) {
+        if !_force_webview && Self::uses_native_direct_stage(&acc) {
           locked.active_slot = Some(ActiveSessionSlot {
             account_key: key.clone(),
             view_instance_id,
@@ -18513,6 +18538,24 @@ impl SessionManager {
         return Ok(Self::snapshot_from_locked(&locked));
       }
     };
+    #[cfg(target_os = "android")]
+    let (workspace_slots, workspace_dark) = {
+      let locked = self.inner.lock().await;
+      let slots = if account.provider_id.is_muse() {
+        locked.store.accounts.iter()
+          .filter(|slot| slot.provider_id.is_muse())
+          .map(|slot| tauri_plugin_account_session::WorkspaceSlotSummary {
+            uuid: slot.uuid.clone(),
+            alias: slot.alias.clone(),
+            proxy_configured: slot.proxy_url.as_deref().is_some_and(|v| !v.trim().is_empty())
+              || slot.proxy_pool_id.as_deref().is_some_and(|v| !v.trim().is_empty()),
+          })
+          .collect()
+      } else {
+        Vec::new()
+      };
+      (slots, locked.desktop_effective_dark)
+    };
     let payload = crate::platform::mobile::OpenMobileAccountPayload {
       provider_id: account.provider_id.as_str().to_string(),
       provider_name: spec.info.short_name,
@@ -18527,6 +18570,10 @@ impl SessionManager {
       switch_seq: expected_seq,
       view_instance_id,
       is_cold_start,
+      #[cfg(target_os = "android")]
+      workspace_slots,
+      #[cfg(target_os = "android")]
+      workspace_dark,
     };
 
     if let Err(err) = crate::platform::mobile::open_account_session(app, payload).await {
@@ -18753,6 +18800,32 @@ impl SessionManager {
   ) {
     use crate::platform::mobile::MobileSessionEvent;
     match event {
+      #[cfg(target_os = "android")]
+      MobileSessionEvent::WorkspaceAction { switch_seq, view_instance_id, action, uuid } => {
+        let mut locked = self.inner.lock().await;
+        let current = self.current_seq.load(Ordering::SeqCst) == switch_seq
+          && locked.active_slot.as_ref().is_some_and(|slot| {
+            slot.switch_seq == switch_seq && slot.view_instance_id == view_instance_id
+              && slot.account_key.provider_id.is_muse()
+          });
+        if !current { return; }
+        if action == "switch" {
+          let Some(uuid) = uuid else { return; };
+          if !locked.store.accounts.iter().any(|slot| slot.provider_id.is_muse() && slot.uuid == uuid) {
+            return;
+          }
+          drop(locked);
+          if let Ok(snapshot) = self.open_muse_workspace(app, &uuid).await {
+            self.emit_snapshot(app, &snapshot);
+          }
+        } else if action == "add" || action == "settings" {
+          self.hide_foreground_slot(app, switch_seq, &mut locked).await;
+          let snapshot = Self::snapshot_from_locked(&locked);
+          drop(locked);
+          self.emit_snapshot(app, &snapshot);
+          let _ = app.emit("workspace-navigation", action);
+        }
+      }
       MobileSessionEvent::PageCommitVisible {
         provider_id,
         uuid,

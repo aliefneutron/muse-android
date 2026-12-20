@@ -5,6 +5,9 @@ import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
+import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.content.Intent
 import android.content.MutableContextWrapper
 import android.content.pm.PackageManager
@@ -73,6 +76,19 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
 class AccountWebActivity : AppCompatActivity() {
+
+    private lateinit var workspaceSidebar: WorkspaceSidebar
+    private lateinit var workspaceToolbar: LinearLayout
+    private lateinit var workspaceToggle: Button
+    private lateinit var workspaceSettings: Button
+    private lateinit var workspaceExpand: Button
+    private lateinit var workspaceExit: Button
+    private var workspaceFullscreen = false
+    private var workspaceRouteReady = false
+    private var workspaceChecking = false
+    private var workspaceCheckError: String? = null
+    private var workspaceActionTime = -1000L
+    private val workspacePrefs by lazy { getSharedPreferences("workspace_layout", MODE_PRIVATE) }
 
     private lateinit var headerTitleView: TextView
     private lateinit var backBtn: Button
@@ -1096,6 +1112,10 @@ class AccountWebActivity : AppCompatActivity() {
                         destroyPopupWebView()
                         return
                     }
+                    if (workspaceFullscreen) {
+                        setWorkspaceFullscreen(false)
+                        return
+                    }
                     returnToAccountList()
                 }
             },
@@ -1124,6 +1144,7 @@ class AccountWebActivity : AppCompatActivity() {
         super.onResume()
         mainWebView?.onResume()
         popupWebView?.onResume()
+        renderWorkspaceSidebar()
         if (mainInputEnabled) currentSpec?.let(::startIdentityProbeLoop)
     }
 
@@ -1154,6 +1175,121 @@ class AccountWebActivity : AppCompatActivity() {
             value.toFloat(),
             resources.displayMetrics,
         ).toInt()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateWorkspaceLayout()
+    }
+
+    private fun workspaceButton(symbol: String, label: String, click: () -> Unit) = Button(this).apply {
+        text = symbol
+        contentDescription = label
+        textSize = 18f
+        isAllCaps = false
+        minWidth = 0
+        minimumWidth = 0
+        setPadding(0, 0, 0, 0)
+        setOnClickListener { click() }
+    }
+
+    private fun workspacePanelVisible(): Boolean = workspacePrefs.getBoolean(
+        "sidebar_visible_${resources.configuration.orientation}",
+        resources.configuration.screenWidthDp >= 600 || resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+    )
+
+    private fun setWorkspaceFullscreen(enabled: Boolean) {
+        workspaceFullscreen = enabled
+        updateWorkspaceLayout()
+        ViewCompat.requestApplyInsets(workspaceToolbar.parent as View)
+    }
+
+    private fun updateWorkspaceLayout() {
+        if (!::workspaceSidebar.isInitialized) return
+        val spec = currentSpec
+        val split = spec != null && spec.workspaceSlots.isNotEmpty()
+        workspaceSidebar.visibility = if (split && !workspaceFullscreen && workspacePanelVisible()) View.VISIBLE else View.GONE
+        workspaceSidebar.layoutParams = (workspaceSidebar.layoutParams as LinearLayout.LayoutParams).apply {
+            width = dp((resources.configuration.screenWidthDp * 0.32f).toInt().coerceIn(108, 310))
+        }
+        workspaceToolbar.visibility = if (split && workspaceFullscreen) View.GONE else View.VISIBLE
+        workspaceExit.visibility = if (split && workspaceFullscreen) View.VISIBLE else View.GONE
+        workspaceToggle.visibility = if (split) View.VISIBLE else View.GONE
+        workspaceSettings.visibility = if (split) View.VISIBLE else View.GONE
+        workspaceExpand.visibility = if (split) View.VISIBLE else View.GONE
+        backBtn.layoutParams = LinearLayout.LayoutParams(if (split) dp(44) else -2, -2)
+        refreshBtn.layoutParams = LinearLayout.LayoutParams(if (split) dp(44) else -2, -2)
+        if (split && spec != null) {
+            val dark = spec.workspaceDark
+            workspaceToolbar.setBackgroundColor(if (dark) 0xFF171A29.toInt() else 0xFFF4F1FF.toInt())
+            headerTitleView.setTextColor(if (dark) 0xFFF7F4FF.toInt() else 0xFF211536.toInt())
+            backBtn.text = "‹"
+            backBtn.contentDescription = "Kembali ke daftar akun"
+            refreshBtn.text = "↻"
+            refreshBtn.contentDescription = "Muat ulang Muse"
+            workspaceToggle.contentDescription = if (workspacePanelVisible()) "Sembunyikan sidebar" else "Tampilkan sidebar"
+            renderWorkspaceSidebar()
+        } else {
+            workspaceToolbar.setBackgroundColor(0xFFEDEDED.toInt())
+            headerTitleView.setTextColor(0xFF191919.toInt())
+        }
+    }
+
+    private fun requestWorkspaceAction(action: String, uuid: String? = null) {
+        val spec = currentSpec ?: return
+        if (spec.workspaceSlots.isEmpty()) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - workspaceActionTime < 700) return
+        workspaceActionTime = now
+        AccountSessionCoordinator.emitWorkspaceAction(spec, action, uuid)
+    }
+
+    private fun renderWorkspaceSidebar() {
+        val spec = currentSpec ?: return
+        if (spec.workspaceSlots.isEmpty()) return
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        val vpn = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        workspaceSidebar.render(spec, vpn, workspaceRouteReady, workspaceChecking, workspaceCheckError,
+            onSwitch = { requestWorkspaceAction("switch", it) },
+            onCheck = ::checkWorkspaceIp,
+            onAdd = { requestWorkspaceAction("add") },
+        )
+    }
+
+    private fun checkWorkspaceIp() {
+        val spec = currentSpec ?: return
+        if (!workspaceRouteReady || workspaceChecking || spec.workspaceSlots.isEmpty()) return
+        val proxy = resolveJavaNetProxy(spec.proxyUrl)
+        if (!spec.proxyUrl.isNullOrBlank() && proxy == null) {
+            workspaceCheckError = "Proxy tidak tersedia"
+            renderWorkspaceSidebar()
+            return
+        }
+        val generation = activeSessionGeneration.get()
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        val network = connectivity.activeNetwork
+        workspaceChecking = true
+        workspaceCheckError = null
+        renderWorkspaceSidebar()
+        downloadExecutor.execute {
+            val result = runCatching {
+                val ip = WorkspaceIpCheck.read(proxy)
+                check(connectivity.activeNetwork == network) { "Jaringan berubah" }
+                ip
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || currentSpec !== spec || activeSessionGeneration.get() != generation) return@runOnUiThread
+                workspaceChecking = false
+                result.onSuccess { WorkspaceSidebar.remember(spec.uuid, it) }
+                    .onFailure {
+                        WorkspaceSidebar.forget(spec.uuid)
+                        val detail = it.message?.takeIf { msg -> msg.matches(Regex("HTTP [0-9]{3}")) }
+                        workspaceCheckError = if (detail == null) "Cek IP gagal" else "Cek IP gagal ($detail)"
+                    }
+                renderWorkspaceSidebar()
+            }
+        }
     }
 
     private fun buildNativeHierarchy() {
@@ -1225,9 +1361,19 @@ class AccountWebActivity : AppCompatActivity() {
             }
         }
 
+        workspaceToolbar = topBar
+        workspaceToggle = workspaceButton("▥", "Tampilkan sidebar") {
+            workspacePrefs.edit().putBoolean("sidebar_visible_${resources.configuration.orientation}", !workspacePanelVisible()).apply()
+            updateWorkspaceLayout()
+        }
+        workspaceExpand = workspaceButton("⛶", "Layar penuh") { setWorkspaceFullscreen(true) }
+        workspaceSettings = workspaceButton("⚙", "Pengaturan workspace") { requestWorkspaceAction("settings") }
         topBar.addView(backBtn)
+        topBar.addView(workspaceToggle, LinearLayout.LayoutParams(dp(44), -2))
         topBar.addView(headerTitleView)
         topBar.addView(refreshBtn)
+        topBar.addView(workspaceExpand, LinearLayout.LayoutParams(dp(44), -2))
+        topBar.addView(workspaceSettings, LinearLayout.LayoutParams(dp(44), -2))
 
         val contentFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -1254,8 +1400,17 @@ class AccountWebActivity : AppCompatActivity() {
 
         contentFrame.addView(loadingView)
         contentFrame.addView(mainWebContainer)
+        workspaceSidebar = WorkspaceSidebar(this)
+        val splitBody = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(workspaceSidebar, LinearLayout.LayoutParams(dp(125), -1))
+            addView(contentFrame, LinearLayout.LayoutParams(0, -1, 1f))
+        }
         column.addView(topBar)
-        column.addView(contentFrame)
+        column.addView(splitBody, LinearLayout.LayoutParams(-1, 0, 1f))
+        workspaceExit = workspaceButton("⛶", "Keluar layar penuh") { setWorkspaceFullscreen(false) }.apply {
+            visibility = View.GONE
+        }
 
         popupOverlayRoot = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1392,6 +1547,7 @@ class AccountWebActivity : AppCompatActivity() {
         }
 
         root.addView(column)
+        root.addView(workspaceExit, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END))
         root.addView(popupOverlayRoot)
         root.addView(downloadBannerRoot)
         root.addView(fullscreenContainer)
@@ -1415,7 +1571,11 @@ class AccountWebActivity : AppCompatActivity() {
                 dp(10) + sysBars.right,
                 dp(6),
             )
-            contentFrame.setPadding(sysBars.left, 0, sysBars.right, bottomInset)
+            splitBody.setPadding(sysBars.left, if (workspaceFullscreen) sysBars.top else 0, sysBars.right, bottomInset)
+            workspaceExit.layoutParams = (workspaceExit.layoutParams as FrameLayout.LayoutParams).apply {
+                topMargin = sysBars.top
+                marginEnd = sysBars.right + dp(4)
+            }
             popupWebContainer.setPadding(sysBars.left, 0, sysBars.right, bottomInset)
             val lp = downloadBannerRoot.layoutParams as FrameLayout.LayoutParams
             lp.setMargins(sysBars.left + dp(10), 0, sysBars.right + dp(10), bottomInset + dp(10))
@@ -1435,6 +1595,10 @@ class AccountWebActivity : AppCompatActivity() {
         mainInputEnabled = false
         proxyFailureShown = false
         refreshBtn.isEnabled = false
+        workspaceRouteReady = false
+        workspaceChecking = false
+        workspaceCheckError = null
+        workspaceFullscreen = false
         backBtn.text = AccountSessionLanguage.text("← 账号", "← Accounts")
         refreshBtn.text = AccountSessionLanguage.text("刷新", "Refresh")
         closePopupBtn.text = AccountSessionLanguage.text("关闭认证", "Close")
@@ -1442,6 +1606,7 @@ class AccountWebActivity : AppCompatActivity() {
         downloadDirBtn.text = AccountSessionLanguage.text("下载目录", "Downloads")
         headerTitleView.text = AccountSessionLanguage.text("正在核验会话…", "Verifying session…")
         loadingView.visibility = View.VISIBLE
+        updateWorkspaceLayout()
 
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             AccountSessionCoordinator.emitSessionFailed(
@@ -1679,6 +1844,8 @@ class AccountWebActivity : AppCompatActivity() {
                     return@acquire
                 }
                 refreshBtn.isEnabled = true
+                workspaceRouteReady = true
+                renderWorkspaceSidebar()
                 if (restoredUrl == null) {
                     created.loadUrl(spec.entryUrl)
                 } else {

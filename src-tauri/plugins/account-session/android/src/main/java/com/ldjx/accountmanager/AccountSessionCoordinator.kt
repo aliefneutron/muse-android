@@ -6,6 +6,8 @@ import app.tauri.plugin.JSObject
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicLong
 
+data class WorkspaceSlot(val uuid: String, val alias: String, val proxyConfigured: Boolean)
+
 data class AndroidAccountSessionSpec(
     val providerId: String,
     val providerName: String,
@@ -20,6 +22,8 @@ data class AndroidAccountSessionSpec(
     val switchSeq: Long,
     val viewInstanceId: Long,
     val isColdStart: Boolean,
+    val workspaceSlots: List<WorkspaceSlot> = emptyList(),
+    val workspaceDark: Boolean = false,
 )
 
 object AccountSessionCoordinator {
@@ -211,6 +215,20 @@ object AccountSessionCoordinator {
             if (!quotaDetailJson.isNullOrEmpty()) put("quotaDetailJson", quotaDetailJson)
         }
         ch.send(obj)
+    }
+
+    fun emitWorkspaceAction(spec: AndroidAccountSessionSpec, action: String, uuid: String? = null) {
+        val channel = synchronized(lock) {
+            if (activeSpec !== spec || latestSwitchSeq != spec.switchSeq) return
+            eventChannel
+        } ?: return
+        channel.send(JSObject().apply {
+            put("kind", "workspaceAction")
+            put("switchSeq", spec.switchSeq)
+            put("viewInstanceId", spec.viewInstanceId)
+            put("action", action)
+            if (uuid != null) put("uuid", uuid)
+        })
     }
 
     fun emitSessionFailed(switchSeq: Long, viewInstanceId: Long, reason: String) {
