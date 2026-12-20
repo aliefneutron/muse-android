@@ -4,9 +4,9 @@ Aplikasi Windows dengan panel situs Muse, Dola, Google Flow, dan ChatGPT. Setiap
 
 Buka **Tambah akun**, pilih layanan, beri nama, lalu masuk lewat halaman yang tampil. **Setting → Proxy akun** mengatur proxy slot terpilih. Format yang didukung adalah URL HTTP atau HTTPS, SOCKS5 tanpa kredensial, serta format Webshare `host:port:username:password`. **Cek IP** menggunakan jalur koneksi akun yang sudah disimpan.
 
-**Setting → Webshare** membuka dashboard di browser. Salin alamat proxy lalu gunakan **Ambil URL proxy**. **Setting → Proton VPN** membuka Proton VPN untuk Windows dan panduan WireGuard. Sambungkan VPN melalui klien Windows, lalu gunakan **Cek IP akun** dalam workspace untuk memeriksa jalurnya.
+**Setting → Webshare** dan **Setting → Proton VPN** membuka portal di panel aplikasi dengan sesi terpisah dari akun AI. Salin alamat proxy dari Webshare lalu gunakan **Ambil URL proxy**. Unduh konfigurasi dari akun Proton bila diperlukan, kemudian sambungkan VPN melalui klien Windows. **Cek IP akun** memeriksa jalur slot setelah kembali ke panel akun tersebut.
 
-Google dapat meminta login di browser, termasuk saat membuka Flow. **Buka di browser** memakai profil Chrome atau Edge yang terpisah per slot. Sesi browser itu tidak disalin ke panel aplikasi. Pengujian aplikasi menggunakan akun contoh dan proxy uji lokal, tanpa login ke akun layanan asli.
+Google membatasi login dari panel tertanam. Gunakan metode masuk lain yang tersedia untuk Webshare dan Proton. Untuk layanan AI, **Buka di browser** memakai profil Chrome atau Edge yang terpisah per slot. Sesi browser itu tidak disalin ke panel aplikasi. Pengujian aplikasi menggunakan akun contoh dan proxy uji lokal, tanpa login ke akun layanan asli.
 
 ## Build Windows x64
 

@@ -46,3 +46,14 @@ test('UI account metadata does not include encrypted proxy data or credentials',
     id: 'example', name: 'Studio', service: 'muse', proxyEnabled: true, proxyConfigured: true,
   });
 });
+
+test('embedded portals accept their own login hosts and keep other services out', () => {
+  assert.equal(navigationKind('webshare', 'https://dashboard.webshare.io/login'), 'allowed');
+  assert.equal(navigationKind('proton', 'https://account.proton.me/login'), 'allowed');
+  assert.equal(navigationKind('proton', 'https://account.protonvpn.com/downloads'), 'allowed');
+  assert.equal(navigationKind('wireguard', 'https://protonvpn.com/support/wireguard-manual-windows'), 'allowed');
+  assert.equal(navigationKind('webshare', 'https://accounts.google.com/signin'), 'google');
+  assert.equal(navigationKind('webshare', 'https://dashboard.webshare.io.example.test/'), 'blocked');
+  assert.equal(navigationKind('webshare', 'https://account.protonvpn.com/'), 'blocked');
+  assert.equal(navigationKind('proton', 'https://mail.proton.me/'), 'blocked');
+});

@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('workspace', {
   state: () => ipcRenderer.invoke('workspace:state'),
   add: (service, name) => ipcRenderer.invoke('workspace:add', service, name),
   open: id => ipcRenderer.invoke('workspace:open', id),
+  portal: id => ipcRenderer.invoke('workspace:portal', id),
+  closePortal: () => ipcRenderer.invoke('workspace:close-portal'),
   rename: (id, name) => ipcRenderer.invoke('workspace:rename', id, name),
   remove: id => ipcRenderer.invoke('workspace:remove', id),
   refresh: () => ipcRenderer.invoke('workspace:refresh'),

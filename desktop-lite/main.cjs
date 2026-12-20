@@ -1,22 +1,17 @@
 // Copyright 2026 Alief Neutron. Apache-2.0.
 'use strict';
 
-const { app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, net, safeStorage, session, shell } = require('electron');
+const { app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, net, safeStorage, session } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { randomUUID } = require('node:crypto');
 const { isIP } = require('node:net');
 const { spawn } = require('node:child_process');
-const { services, siteFor, navigationKind, parseProxy, matchesProxyAuth, publicSlot } = require('./policy.cjs');
+const { services, siteFor, portalFor, navigationKind, parseProxy, matchesProxyAuth, publicSlot } = require('./policy.cjs');
 
 const uiPath = path.join(__dirname, 'ui', 'index.html');
 const uiUrl = pathToFileURL(uiPath).href;
-const fixedLinks = Object.freeze({
-  webshare: 'https://dashboard.webshare.io/',
-  proton: 'https://protonvpn.com/download-windows',
-  wireguard: 'https://protonvpn.com/support/wireguard-manual-windows',
-});
 const lock = app.requestSingleInstanceLock();
 if (!lock) app.quit();
 
@@ -24,6 +19,7 @@ let win;
 let storeFile;
 let store = { slots: [], selected: null };
 let active;
+let portal = null;
 let bounds;
 let covered = false;
 let generation = 0;
@@ -67,8 +63,10 @@ function cleanName(input) {
 }
 
 function state() {
+  const currentPortal = portalFor(portal);
   return {
     slots: store.slots.map(publicSlot), selected: store.selected, phase, notice,
+    portal: currentPortal ? { id: portal, name: currentPortal.name, host: new URL(currentPortal.url).hostname } : null,
     services: Object.fromEntries(Object.entries(services).map(([id, { name, url, mark, color }]) => [id, { name, host: new URL(url).hostname, mark, color }])),
   };
 }
@@ -125,9 +123,13 @@ function proxyFor(slot) {
 
 function reportNavigation(entry, kind) {
   if (active !== entry) return;
-  notice = kind === 'google'
-    ? 'Login Google membutuhkan browser. Pilih Buka di browser untuk melanjutkan.'
-    : 'Tautan di luar layanan ini dibatasi. Gunakan Buka di browser bila diperlukan.';
+  if (kind === 'google') {
+    notice = entry.isPortal
+      ? 'Google membatasi login dari panel ini. Gunakan metode masuk lain yang tersedia di portal.'
+      : 'Login Google membutuhkan browser. Pilih Buka di browser untuk melanjutkan.';
+  } else {
+    notice = 'Tautan di luar layanan ini dibatasi.';
+  }
   if (phase === 'loading') phase = 'error';
   panelBounds();
   publish();
@@ -169,6 +171,29 @@ function guardNavigation(contents, entry) {
 function openSlot(id) {
   const slot = slotFor(id);
   if (store.selected !== id) saveStore({ ...store, selected: id });
+  portal = null;
+  return openPanel({ id, service: slot.service, slot, destination: siteFor(slot.service) });
+}
+
+function openPortal(id) {
+  const destination = portalFor(id);
+  if (!destination) throw new Error('Portal tidak tersedia.');
+  portal = id;
+  return openPanel({ id: `portal-${id}`, service: id, slot: null, destination });
+}
+
+async function closePortal() {
+  if (!portal) return;
+  if (store.selected) return openSlot(store.selected);
+  portal = null;
+  generation++;
+  phase = 'empty';
+  notice = '';
+  await closeCurrent();
+  publish();
+}
+
+function openPanel({ id, service, slot, destination }) {
   const operation = ++generation;
   phase = 'loading'; notice = '';
   panelBounds();
@@ -178,13 +203,13 @@ function openSlot(id) {
     await closing;
     if (generation !== operation || !win || win.isDestroyed()) return;
     try {
-      const proxy = proxyFor(slot);
+      const proxy = slot ? proxyFor(slot) : null;
       const ses = getSession(id);
       await ses.closeAllConnections();
       await ses.setProxy(proxy ? { mode: 'fixed_servers', proxyRules: proxy.rule } : { mode: 'system' });
       if (generation !== operation || win.isDestroyed()) return;
       const view = new WebContentsView({ webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true } });
-      const entry = { id, service: slot.service, view, session: ses, proxy, popups: new Set(), authAttempts: new Map() };
+      const entry = { id, service, isPortal: !slot, view, session: ses, proxy, popups: new Set(), authAttempts: new Map() };
       active = entry;
       guardNavigation(view.webContents, entry);
       view.setVisible(false);
@@ -201,14 +226,15 @@ function openSlot(id) {
       view.webContents.on('did-fail-load', (_event, code, _text, _url, isMainFrame) => {
         if (isMainFrame && code !== -3) failPage(entry, proxy ? 'Halaman gagal terhubung melalui proxy. Periksa URL dan kredensial di Setting.' : 'Halaman gagal dimuat. Periksa koneksi Windows dan coba lagi.');
       });
-      void view.webContents.loadURL(siteFor(slot.service).url).catch(() => {
-        if (phase !== 'error') failPage(entry, 'Halaman gagal dimuat. Periksa koneksi akun di Setting.');
+      void view.webContents.loadURL(destination.url).catch(() => {
+        if (phase !== 'error') failPage(entry, slot ? 'Halaman gagal dimuat. Periksa koneksi akun di Setting.' : 'Portal gagal dimuat. Periksa koneksi Windows.');
       });
     } catch (error) {
       if (generation !== operation) return;
       void closeCurrent();
       phase = 'error';
-      notice = error.message?.startsWith('Proxy tersimpan') ? error.message : 'Koneksi akun tidak dapat disiapkan. Periksa pengaturan proxy.';
+      notice = !slot ? 'Koneksi portal tidak dapat disiapkan.'
+        : error.message?.startsWith('Proxy tersimpan') ? error.message : 'Koneksi akun tidak dapat disiapkan. Periksa pengaturan proxy.';
       publish();
     }
   });
@@ -223,6 +249,7 @@ function failPage(entry, message) {
 
 function checkIp(id) {
   const entry = active;
+  if (portal) throw new Error('Kembali ke akun untuk memeriksa IP slotnya.');
   if (!entry || entry.id !== id || ipRequest) throw new Error('Buka akun dan tunggu koneksinya siap sebelum mengecek IP.');
   return new Promise((resolve, reject) => {
     let completed = false;
@@ -265,8 +292,7 @@ function checkIp(id) {
 }
 
 async function openExternal(target) {
-  if (Object.hasOwn(fixedLinks, target)) return shell.openExternal(fixedLinks[target]);
-  if (target !== 'selected') throw new Error('Tujuan tidak tersedia.');
+  if (target !== 'selected' || portal) throw new Error('Tujuan tidak tersedia.');
   const slot = slotFor(store.selected);
   const roots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean);
   const browser = ['Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe']
@@ -300,7 +326,9 @@ function addHandlers() {
     await openSlot(slot.id);
   });
   handle('open', openSlot);
-  handle('refresh', () => openSlot(store.selected));
+  handle('portal', openPortal);
+  handle('close-portal', closePortal);
+  handle('refresh', () => portal ? openPortal(portal) : openSlot(store.selected));
   handle('rename', (id, name) => {
     slotFor(id);
     saveStore({ ...store, slots: store.slots.map(slot => slot.id === id ? { ...slot, name: cleanName(name) } : slot) });
@@ -312,7 +340,7 @@ function addHandlers() {
     if (result.response !== 1) return;
     const wasSelected = store.selected === id;
     saveStore({ slots: store.slots.filter(item => item.id !== id), selected: wasSelected ? null : store.selected });
-    if (wasSelected) { generation++; phase = 'empty'; notice = ''; await closeCurrent(); }
+    if (wasSelected && !portal) { generation++; phase = 'empty'; notice = ''; await closeCurrent(); }
     publish();
   });
   handle('save-proxy', async (id, enabled, input, clear) => {

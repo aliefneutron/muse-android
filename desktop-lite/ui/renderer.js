@@ -41,7 +41,7 @@ function renderAccounts() {
     button.dataset.slotId = slot.id;
     button.setAttribute('aria-current', String(slot.id === snapshot.selected));
     button.addEventListener('click', async () => {
-      if (slot.id === snapshot.selected) return;
+      if (slot.id === snapshot.selected && !snapshot.portal) return;
       try { await api.open(slot.id); } catch (error) { showError(error); }
     });
     const avatar = document.createElement('span');
@@ -69,17 +69,20 @@ function update(next) {
   }
   snapshot = next;
   const slot = selectedSlot();
-  $('account-title').textContent = slot?.name ?? 'Pilih akun';
-  $('host').textContent = slot ? next.services[slot.service].host : '';
-  $('host').hidden = !slot;
-  $('route-label').textContent = slot ? slot.proxyEnabled ? 'Proxy akun' : 'Jaringan Windows' : '';
+  $('account-title').textContent = next.portal?.name ?? slot?.name ?? 'Pilih akun';
+  $('host').textContent = next.portal?.host ?? (slot ? next.services[slot.service].host : '');
+  $('host').hidden = !next.portal && !slot;
+  $('route-label').textContent = next.portal ? 'Portal' : slot ? slot.proxyEnabled ? 'Proxy akun' : 'Jaringan Windows' : '';
+  $('browser').hidden = Boolean(next.portal);
   $('browser').disabled = !slot;
-  $('reload').disabled = !slot || next.phase === 'loading';
+  $('portal-close').hidden = !next.portal;
+  $('portal-paste').hidden = next.portal?.id !== 'webshare' || !slot;
+  $('reload').disabled = (!slot && !next.portal) || next.phase === 'loading';
   $('notice').textContent = next.phase === 'error' ? '' : next.notice;
   $('notice').hidden = !$('notice').textContent;
   $('loading').hidden = next.phase !== 'loading';
   $('hero').hidden = next.phase !== 'empty' && next.phase !== 'error';
-  $('hero-title').textContent = next.phase === 'error' ? 'Panel akun' : 'Belum ada akun';
+  $('hero-title').textContent = next.phase === 'error' ? next.portal?.name ?? 'Panel akun' : 'Belum ada akun';
   $('hero-text').textContent = next.phase === 'error' ? next.notice : 'Tambahkan akun Muse, Dola, Flow, atau ChatGPT.';
   renderAccounts();
   syncBounds();
@@ -96,6 +99,10 @@ function openEditor(slot) {
   $('editor-title').textContent = slot ? 'Ubah nama akun' : 'Tambah akun';
   $('service-row').hidden = Boolean(slot);
   $('service').disabled = Boolean(slot);
+  if (!slot) {
+    const filter = $('filter').value;
+    $('service').value = filter === 'all' ? selectedSlot()?.service ?? 'muse' : filter;
+  }
   $('alias').value = slot?.name ?? '';
   $('editor-error').textContent = '';
   $('editor').showModal();
@@ -121,6 +128,15 @@ function refreshSettings() {
   $('proxy-clear').disabled = !slot?.proxyConfigured;
   for (const id of ['proxy-enabled', 'proxy-config', 'proxy-save', 'check-ip', 'proton-check', 'paste-proxy']) $(id).disabled = !slot;
   $('account-actions').hidden = !slot;
+}
+
+function openSettings(tab = 'proxy') {
+  if (!snapshot) return;
+  settingsId = snapshot.selected;
+  refreshSettings(); settingsTab(tab);
+  $('connection-note').textContent = 'Cek IP memakai pengaturan yang sudah disimpan.';
+  $('webshare-note').textContent = '';
+  $('settings-dialog').showModal(); $(`tab-${tab}`).focus(); syncBounds();
 }
 
 async function saveProxy(clear = false) {
@@ -166,20 +182,14 @@ $('account-form').addEventListener('submit', async event => {
 });
 $('reload').addEventListener('click', () => api.refresh().catch(showError));
 $('browser').addEventListener('click', () => api.external('selected').catch(showError));
+$('portal-close').addEventListener('click', () => api.closePortal().catch(showError));
 $('focus').addEventListener('click', () => {
   const wide = $('frame').classList.toggle('focus');
   $('focus').setAttribute('aria-pressed', String(wide));
   $('focus').title = wide ? 'Tampilkan sidebar' : 'Perluas panel';
   syncBounds();
 });
-$('settings-open').addEventListener('click', () => {
-  if (!snapshot) return;
-  settingsId = snapshot.selected;
-  refreshSettings(); settingsTab('proxy');
-  $('connection-note').textContent = 'Cek IP memakai pengaturan yang sudah disimpan.';
-  $('webshare-note').textContent = '';
-  $('settings-dialog').showModal(); $('tab-proxy').focus(); syncBounds();
-});
+$('settings-open').addEventListener('click', () => openSettings());
 $('settings-close').addEventListener('click', () => $('settings-dialog').close());
 $('proxy-save').addEventListener('click', () => saveProxy());
 $('proxy-clear').addEventListener('click', () => saveProxy(true));
@@ -198,14 +208,21 @@ $('remove').addEventListener('click', async () => {
   } catch (error) { $('connection-note').textContent = errorText(error); }
   finally { pending = false; }
 });
-$('paste-proxy').addEventListener('click', async () => {
+async function pasteProxy() {
   try {
-    $('proxy-config').value = await api.pasteProxy();
+    const url = await api.pasteProxy();
+    if (!$('settings-dialog').open) openSettings();
+    $('proxy-config').value = url;
     $('proxy-enabled').checked = true;
     settingsTab('proxy'); $('proxy-config').focus();
     $('connection-note').textContent = 'URL diperoleh. Tekan Simpan untuk menerapkannya.';
-  } catch (error) { $('webshare-note').textContent = errorText(error); }
-});
+  } catch (error) {
+    if ($('settings-dialog').open) $('webshare-note').textContent = errorText(error);
+    else showError(error);
+  }
+}
+$('paste-proxy').addEventListener('click', pasteProxy);
+$('portal-paste').addEventListener('click', pasteProxy);
 for (const button of document.querySelectorAll('[data-setting]')) {
   button.addEventListener('click', () => settingsTab(button.dataset.setting));
   button.addEventListener('keydown', event => {
@@ -216,8 +233,12 @@ for (const button of document.querySelectorAll('[data-setting]')) {
     settingsTab(tabs[index]); $(`tab-${tabs[index]}`).focus();
   });
 }
-for (const button of document.querySelectorAll('[data-external]')) {
-  button.addEventListener('click', () => api.external(button.dataset.external).catch(showError));
+for (const button of document.querySelectorAll('[data-portal]')) {
+  button.addEventListener('click', () => {
+    const opening = api.portal(button.dataset.portal);
+    $('settings-dialog').close();
+    opening.catch(showError);
+  });
 }
 for (const id of ['editor', 'settings-dialog']) $(id).addEventListener('close', syncBounds);
 new ResizeObserver(syncBounds).observe($('canvas'));

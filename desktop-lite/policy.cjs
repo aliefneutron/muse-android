@@ -8,8 +8,18 @@ const services = Object.freeze({
   chatgpt: { name: 'ChatGPT', url: 'https://chatgpt.com/', mark: 'C', color: '#9adfc6', domains: ['chatgpt.com', 'openai.com'] },
 });
 
+const portals = Object.freeze({
+  webshare: { name: 'Webshare', url: 'https://dashboard.webshare.io/', domains: ['webshare.io'] },
+  proton: { name: 'Akun Proton VPN', url: 'https://account.protonvpn.com/', domains: ['protonvpn.com', 'account.proton.me'] },
+  wireguard: { name: 'Panduan WireGuard', url: 'https://protonvpn.com/support/wireguard-manual-windows', domains: ['protonvpn.com'] },
+});
+
 function siteFor(id) {
   return Object.hasOwn(services, id) ? services[id] : null;
+}
+
+function portalFor(id) {
+  return Object.hasOwn(portals, id) ? portals[id] : null;
 }
 
 function navigationKind(service, input) {
@@ -18,7 +28,8 @@ function navigationKind(service, input) {
     if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443')) return 'blocked';
     const host = url.hostname.toLowerCase();
     if (host === 'accounts.google.com') return 'google';
-    return siteFor(service)?.domains.some(domain => host === domain || host.endsWith(`.${domain}`)) ? 'allowed' : 'blocked';
+    const destination = siteFor(service) ?? portalFor(service);
+    return destination?.domains.some(domain => host === domain || host.endsWith(`.${domain}`)) ? 'allowed' : 'blocked';
   } catch {
     return 'blocked';
   }
@@ -57,4 +68,4 @@ function publicSlot(slot) {
   return { id: slot.id, name: slot.name, service: slot.service, proxyEnabled: slot.proxyEnabled, proxyConfigured: Boolean(slot.encryptedProxy) };
 }
 
-module.exports = { services, siteFor, navigationKind, parseProxy, matchesProxyAuth, publicSlot };
+module.exports = { services, siteFor, portalFor, navigationKind, parseProxy, matchesProxyAuth, publicSlot };
