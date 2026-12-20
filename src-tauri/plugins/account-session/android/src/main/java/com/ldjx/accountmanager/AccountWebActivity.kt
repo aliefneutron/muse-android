@@ -1220,6 +1220,10 @@ class AccountWebActivity : AppCompatActivity() {
         workspaceExpand.visibility = if (split) View.VISIBLE else View.GONE
         backBtn.layoutParams = LinearLayout.LayoutParams(if (split) dp(44) else -2, -2)
         refreshBtn.layoutParams = LinearLayout.LayoutParams(if (split) dp(44) else -2, -2)
+        // Match the workspace surface behind the spinner while the new WebView is hidden.
+        (mainWebContainer.parent as? View)?.setBackgroundColor(
+            if (split && spec?.workspaceDark == true) 0xFF171A29.toInt() else 0xFFF7F7F7.toInt(),
+        )
         if (split && spec != null) {
             val dark = spec.workspaceDark
             workspaceToolbar.setBackgroundColor(if (dark) 0xFF171A29.toInt() else 0xFFF4F1FF.toInt())
