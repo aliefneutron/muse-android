@@ -4398,6 +4398,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
   }
   if (modal.kind === "add" || modal.kind === "rename") {
     const creating = modal.kind === "add";
+    const androidAccountForm = platform === "android";
     const saving = Boolean(modal.saving);
     const proxyTesting = Boolean(modal.proxyTesting);
     const supportsProxy = supportsAccountProxy(platform);
@@ -4408,9 +4409,11 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
     const title = creating
       ? t("新增 {0} 账号", escapeHtml(targetProvider.shortName))
       : t("账号设置");
-    const aliasPlaceholder = creating
-      ? t("备注名称（留空则自动获取登录邮箱）")
-      : t("备注名称（留空保留原备注）");
+    const aliasPlaceholder = androidAccountForm
+      ? tHtml("备注名称")
+      : creating
+        ? tHtml("备注名称（留空则自动获取登录邮箱）")
+        : tHtml("备注名称（留空保留原备注）");
     const testRes = modal.proxyTestResult;
     const renameAcc = modal.kind === "rename" ? modal.account : null;
     const currentAcc = renameAcc
@@ -4418,7 +4421,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           (a) => a.providerId === renameAcc.providerId && a.uuid === renameAcc.uuid
         ) ?? renameAcc)
       : null;
-    const cookieInfo = currentAcc ? formatCookieExpiry(currentAcc) : null;
+    const cookieInfo = currentAcc && !androidAccountForm ? formatCookieExpiry(currentAcc) : null;
     const accountModal = modal;
     const pools = state.proxyPools ?? [];
     const selectedPool = accountModal.proxyPoolIdDraft
@@ -4449,12 +4452,11 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                 <input id="modal-account-proxy-enabled" class="setting-checkbox" type="checkbox" ${accountModal.proxyDisabledDraft ? "" : "checked"} ${saving ? "disabled" : ""} />
                 <span>Gunakan proxy akun</span>
               </label>
-              <p class="modal-desc">Nonaktifkan untuk memakai jaringan aplikasi. Konfigurasi proxy tetap tersimpan.</p>
             ` : ""}
             ${pools.length > 0 ? `
-              <label class="modal-desc" for="modal-proxy-pool-select">${tHtml("代理方式（绑定代理池或使用独立代理）")}</label>
+              <label class="modal-desc" for="modal-proxy-pool-select">${tHtml(androidAccountForm ? "代理池" : "代理方式（绑定代理池或使用独立代理）")}</label>
               <select id="modal-proxy-pool-select" class="modal-input modal-select" ${saving || proxyTesting ? "disabled" : ""}>
-                <option value="" ${!selectedPool ? "selected" : ""}>${tHtml("不使用代理池（独立代理 / 系统直连）")}</option>
+                <option value="" ${!selectedPool ? "selected" : ""}>${tHtml(androidAccountForm ? "不使用代理池" : "不使用代理池（独立代理 / 系统直连）")}</option>
                 ${pools
                   .map(
                     (pl) =>
@@ -4466,10 +4468,10 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             ${
               selectedPool
                 ? `
-                  <label class="modal-desc" for="modal-proxy-pool-node-select">${tHtml("池内指定节点（可选，默认按账号自动分散）")}</label>
+                  <label class="modal-desc" for="modal-proxy-pool-node-select">${tHtml(androidAccountForm ? "代理节点" : "池内指定节点（可选，默认按账号自动分散）")}</label>
                   <div class="proxy-input-row">
                     <select id="modal-proxy-pool-node-select" class="modal-input modal-select" ${saving || proxyTesting ? "disabled" : ""}>
-                      <option value="" ${!accountModal.proxyPoolNodeIdDraft ? "selected" : ""}>${tHtml("自动分配（故障自动切换）")}</option>
+                      <option value="" ${!accountModal.proxyPoolNodeIdDraft ? "selected" : ""}>${tHtml(androidAccountForm ? "自动分配" : "自动分配（故障自动切换）")}</option>
                       ${poolNodeOptions
                         .map(
                           (opt) =>
@@ -4481,12 +4483,12 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                   </div>
                 `
                 : `
-                  <label class="modal-desc" for="modal-proxy-input">${tHtml("独立代理（HTTP / SOCKS5，留空使用系统网络）")}</label>
+                  <label class="modal-desc" for="modal-proxy-input">${tHtml(androidAccountForm ? "代理地址" : "独立代理（HTTP / SOCKS5，留空使用系统网络）")}</label>
                   <div class="proxy-input-row">
-                    <input id="modal-proxy-input" class="modal-input" maxlength="512" placeholder="${tHtml("http://127.0.0.1:7890 或 socks5://user:pass@ip:port")}" value="${escapeHtml(modal.proxyDraft)}" autocomplete="off" spellcheck="false" ${saving ? "disabled" : ""} />
+                    <input id="modal-proxy-input" class="modal-input" maxlength="512" placeholder="${androidAccountForm ? "HTTP / SOCKS5" : tHtml("http://127.0.0.1:7890 或 socks5://user:pass@ip:port")}" value="${escapeHtml(modal.proxyDraft)}" autocomplete="off" spellcheck="false" ${saving ? "disabled" : ""} />
                     <button id="proxy-test-btn" class="btn mini-test-btn" type="button" ${saving || proxyTesting ? "disabled" : ""}>${proxyTesting ? t("探测中...") : t("测速查IP")}</button>
                   </div>
-                  ${state.platform === "android" ? `<button id="webshare-copy-proxy-btn" class="btn" type="button" ${saving || accountModal.webshareOpening ? "disabled" : ""}>${accountModal.webshareOpening ? "Membuka Webshare…" : "Webshare · Proxy List → Copy URL"}</button><p class="modal-desc">Pilih proxy pada dashboard Webshare. Copy URL akan mengisi kolom proxy akun ini; tekan Simpan untuk memakainya.</p>` : ""}
+                  ${androidAccountForm ? `<button id="webshare-copy-proxy-btn" class="btn" type="button" ${saving || accountModal.webshareOpening ? "disabled" : ""}>${accountModal.webshareOpening ? "Membuka Webshare…" : "Webshare · Proxy List → Copy URL"}</button>` : ""}
                   ${
                     !isMobilePlatform(state.platform)
                       ? `
@@ -4509,7 +4511,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                 `
             }
             ${testRes ? `<div id="proxy-test-result" class="proxy-test-box ${testRes.ok ? "ok" : "err"}">${escapeHtml(testRes.message)}</div>` : ""}
-            <div class="modal-hint">${
+            ${!androidAccountForm ? `<div class="modal-hint">${
               selectedPool
                 ? tHtml("固定节点后该账号优先走所选节点；若全部池节点挂掉则拦截直连。点击「测速查IP」可实时验证命中节点与出口 IP。")
                 : tHtml(
@@ -4518,25 +4520,25 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                     "<code>{provider}</code>",
                     "<code>{short_uuid}</code>"
                   )
-            }</div>
+            }</div>` : ""}
           ` : ""}
-          <label class="modal-desc" for="modal-timezone-input">${tHtml("自定义时区（留空跟随系统）")}</label>
-          <input id="modal-timezone-input" class="modal-input" maxlength="64" placeholder="${tHtml("IANA 时区（例如 America/New_York、Asia/Tokyo）")}" value="${escapeHtml(modal.timezoneDraft)}" autocomplete="off" spellcheck="false" ${saving ? "disabled" : ""} />
+          <label class="modal-desc" for="modal-timezone-input">${tHtml(androidAccountForm ? "时区" : "自定义时区（留空跟随系统）")}</label>
+          <input id="modal-timezone-input" class="modal-input" maxlength="64" placeholder="${tHtml(androidAccountForm ? "跟随系统" : "IANA 时区（例如 America/New_York、Asia/Tokyo）")}" value="${escapeHtml(modal.timezoneDraft)}" autocomplete="off" spellcheck="false" ${saving ? "disabled" : ""} />
           <div class="preset-chips">
             ${TIMEZONE_PRESETS.map(
               (p) =>
                 `<button class="preset-chip" data-timezone-preset="${escapeHtml(p.value)}" type="button" ${saving ? "disabled" : ""}>${escapeHtml(t(p.label))}</button>`
             ).join("")}
           </div>
-          <div class="modal-hint">${platform === "windows" ? t("通过 WebView2 原生接口按账号独立生效，留空则使用系统时区。") : t("文档加载前注入该账号独立页面，支持夏令时，留空则使用系统时区。")}</div>
-          ${state.platform !== "android" && !creating && (currentAcc?.providerId === "hark" || currentAcc?.providerId === "muse") ? `
+          ${!androidAccountForm ? `<div class="modal-hint">${platform === "windows" ? t("通过 WebView2 原生接口按账号独立生效，留空则使用系统时区。") : t("文档加载前注入该账号独立页面，支持夏令时，留空则使用系统时区。")}</div>` : ""}
+          ${!androidAccountForm && !creating && (currentAcc?.providerId === "hark" || currentAcc?.providerId === "muse") ? `
             <label class="modal-check-row">
               <input id="modal-lightweight-toggle" class="setting-checkbox" type="checkbox" ${modal.lightweightChat ? "checked" : ""} ${saving ? "disabled" : ""} />
               <span>${tHtml("原生轻量单聊模式（直接用协议卡片对话并释放右侧 WebView 内存；遇到授权确认或复杂网页操作时可随时切回网页端）")}</span>
             </label>
           ` : ""}
           ${cookieInfo ? `<div class="cookie-detail-box ${cookieInfo.tone}" title="${escapeHtml(cookieInfo.tooltip)}"><span class="cookie-expiry-dot"></span><span>${escapeHtml(cookieInfo.detailText)}</span></div>` : ""}
-          <div class="cookie-import-section">
+          ${!androidAccountForm ? `<div class="cookie-import-section">
             <label class="modal-desc" for="modal-cookie-import-input">${creating ? t("导入 Cookie（可选，支持从 Chrome 等浏览器登录后粘贴）") : t("导入 Cookie（支持从 Chrome 等浏览器登录后粘贴）")}</label>
             <textarea id="modal-cookie-import-input" class="modal-textarea compact-cookie-textarea" rows="3" placeholder="${tHtml("粘贴 Cookie 请求头（a=1; b=2）、Netscape cookies.txt 或浏览器导出的 JSON 数组...")}" ${saving ? "disabled" : ""}>${escapeHtml(modal.cookieDraft ?? "")}</textarea>
             ${creating ? `
@@ -4547,7 +4549,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                 <button id="modal-import-cookie-btn" class="btn mini-test-btn" type="button" ${saving || modal.cookieImporting ? "disabled" : ""}>${modal.cookieImporting ? t("导入中...") : t("导入 Cookie")}</button>
               </div>
             `}
-          </div>
+          </div>` : ""}
           ${modal.error ? `<div id="modal-error-box" class="update-error-box" role="alert">${escapeHtml(modal.error)}</div>` : ""}
           <div class="modal-footer">
             ${!creating ? `<button id="modal-clear-data-btn" class="btn danger-outline left-action" type="button" ${saving ? "disabled" : ""}>${modal.confirmClear ? t("确认清空？") : t("清空登录缓存")}</button>` : ""}
@@ -5972,7 +5974,7 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
 
   return `
     <div class="mobile-im-header wx-mob-header">
-      <div>
+      <div class="${state.platform === "android" ? "mobile-im-heading" : ""}">
         <div class="mobile-im-title">${APP_NAME}</div>
         ${state.platform === "android" ? `<div class="workspace-creator">Created by ${APP_OWNER}</div>` : ""}
       </div>
@@ -13367,7 +13369,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       render();
       let saved = false;
       try {
-        const rawCookies = (currentModal.cookieDraft ?? "").trim();
+        const rawCookies = state.platform === "android" ? undefined : currentModal.cookieDraft?.trim();
         const proxyViaRelay = supportsProxy && !proxyPoolId ? Boolean(currentModal.proxyViaRelayDraft) : undefined;
         saved = currentModal.kind === "add"
           ? await callCommand("add_account", {

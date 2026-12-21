@@ -114,6 +114,8 @@
 .me-profile-credit, .workspace-creator {
   color: var(--text-sub); font-size: 12px; margin-top: 4px; line-height: 1.5;
 }
+.mobile-im-heading .mobile-im-title { line-height: 1.1; }
+.mobile-im-heading .workspace-creator { margin-top: 0; font-size: 11px; line-height: 1.15; }
 .wx-mobile .me-section {
   margin: 0 12px; border: 1px solid var(--border); border-radius: 16px; overflow: hidden;
 }
