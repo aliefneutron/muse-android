@@ -1263,7 +1263,9 @@ class AccountWebActivity : AppCompatActivity() {
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - workspaceActionTime < 700) return
         workspaceActionTime = now
-        if (action == "switch" && uuid != null && uuid != spec.uuid) {
+        val switchAccount = action == "switch" && uuid != spec.uuid
+        val changeProxy = (action == "proxy-on" || action == "proxy-off") && uuid == spec.uuid
+        if (uuid != null && (switchAccount || changeProxy)) {
             workspacePendingUuid = uuid
             releaseSessionViews()
             // Keep the sidebar and the source token while Rust prepares the next profile.
@@ -1278,7 +1280,9 @@ class AccountWebActivity : AppCompatActivity() {
             renderWorkspaceSidebar()
             uiHandler.postDelayed({
                 if (currentSpec === spec && workspacePendingUuid == uuid && !isFinishing) {
-                    failProxySession(spec, "Pergantian akun tidak selesai. Buka kembali akun dari daftar.")
+                    val message = if (changeProxy) "Perubahan proxy tidak selesai. Buka kembali akun dari daftar."
+                        else "Pergantian akun tidak selesai. Buka kembali akun dari daftar."
+                    failProxySession(spec, message)
                 }
             }, 30_000)
         }
@@ -1334,6 +1338,7 @@ class AccountWebActivity : AppCompatActivity() {
         content.addView(ipStatus)
         if (slot.proxyConfigured) {
             content.addView(workspaceSettingAction(if (slot.proxyEnabled) "Matikan proxy" else "Aktifkan proxy", primary, buttonColor) {
+                dialog.window?.setWindowAnimations(0)
                 dialog.dismiss()
                 requestWorkspaceAction(if (slot.proxyEnabled) "proxy-off" else "proxy-on", slot.uuid)
             })
@@ -1346,14 +1351,6 @@ class AccountWebActivity : AppCompatActivity() {
                 button.isEnabled = workspaceRouteReady
             }
         }.apply { isEnabled = workspaceRouteReady && !workspaceChecking })
-        content.addView(workspaceSettingAction("Buka di browser", primary, buttonColor) {
-            val url = Uri.parse(spec.entryUrl)
-            if (url.scheme == "https" && AccountSessionCoordinator.hostMatchesAllowed(url, spec.allowedHosts)) {
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
-                    .onFailure { ipStatus.text = "Browser tidak dapat dibuka." }
-            }
-        })
-        content.addView(workspaceSettingAction("Tambah akun", primary, buttonColor) { dialog.dismiss(); requestWorkspaceAction("add") })
         content.addView(workspaceSettingAction("Pengaturan aplikasi", primary, buttonColor) { dialog.dismiss(); requestWorkspaceAction("settings") })
         val panel = ScrollView(this).apply {
             background = GradientDrawable().apply { setColor(surface); cornerRadius = dp(18).toFloat() }
@@ -1712,6 +1709,7 @@ class AccountWebActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     fun bindSessionSpec(spec: AndroidAccountSessionSpec) {
+        val keepWorkspaceLayout = workspacePendingUuid == spec.uuid
         releaseSessionViews(keepPage = true)
 
         currentSpec = spec
@@ -1723,7 +1721,7 @@ class AccountWebActivity : AppCompatActivity() {
         workspaceChecking = false
         workspacePendingUuid = null
         workspaceSettings.isEnabled = true
-        workspaceFullscreen = false
+        if (!keepWorkspaceLayout) workspaceFullscreen = false
         backBtn.text = AccountSessionLanguage.text("← 账号", "← Accounts")
         refreshBtn.text = AccountSessionLanguage.text("刷新", "Refresh")
         closePopupBtn.text = AccountSessionLanguage.text("关闭认证", "Close")
@@ -2497,14 +2495,15 @@ class AccountWebActivity : AppCompatActivity() {
         }
         if (AccountSessionCoordinator.isGoogleOAuthHost(uri) && !spec.allowedHosts.any { it == "*" }) {
             if (isPopup) destroyPopupWebView()
+            val message = "Login Google memerlukan browser. Gunakan metode masuk lain jika tersedia."
             AccountSessionCoordinator.emitExternalAuthUnavailable(
                 spec.switchSeq,
                 spec.viewInstanceId,
-                "Login Google memerlukan browser. Buka Setting akun, lalu pilih Buka di browser.",
+                message,
                 raw,
             )
             if (spec.workspaceSlots.isNotEmpty()) {
-                android.widget.Toast.makeText(this, "Login Google memerlukan browser. Buka Setting akun → Buka di browser.", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
             }
             return true
         }

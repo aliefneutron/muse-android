@@ -5972,7 +5972,10 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
 
   return `
     <div class="mobile-im-header wx-mob-header">
-      <div class="mobile-im-title">${APP_NAME}</div>
+      <div>
+        <div class="mobile-im-title">${APP_NAME}</div>
+        ${state.platform === "android" ? `<div class="workspace-creator">Created by ${APP_OWNER}</div>` : ""}
+      </div>
       <div class="mobile-im-header-actions">
         ${state.platform === "android" && state.accounts.some((a) => ANDROID_WORKSPACE_PROVIDERS.has(a.providerId)) ? `<button id="mobile-split-view-btn" class="mini-link-btn" type="button">Split View</button>` : ""}
         <button id="mobile-quick-menu-btn" class="ghost-icon-btn mobile-plus-btn" type="button" title="${tHtml("快捷菜单")}" aria-label="${tHtml("快捷菜单")}">${ICON_PLUS}</button>
@@ -13950,17 +13953,10 @@ function groupModalVisualSignature(s: ManagerSnapshot): string {
 }
 
 async function bootstrap(): Promise<void> {
-  await listen<{ action: "add" | "settings"; providerId?: ProviderId }>("workspace-navigation", (event) => {
+  await listen<{ action: "settings" }>("workspace-navigation", (event) => {
     if (event.payload.action === "settings") {
       mobileTab = "me";
       render();
-    } else if (event.payload.action === "add") {
-      mobileTab = "contacts";
-      void setModal({
-        kind: "add", providerId: event.payload.providerId ?? "muse", draft: "", proxyDraft: "",
-        proxyViaRelayDraft: false, proxyPoolIdDraft: "", proxyPoolNodeIdDraft: "",
-        timezoneDraft: "", cookieDraft: "",
-      });
     }
   });
 

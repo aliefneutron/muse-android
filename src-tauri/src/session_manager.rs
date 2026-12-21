@@ -6856,7 +6856,7 @@ impl SessionManager {
     }
 
     if let Some(slot) = &locked.active_slot {
-      if slot.committed && slot.account_key.provider_id == provider_id && slot.account_key.uuid == uuid {
+      if !proxy_mode_changed && slot.committed && slot.account_key.provider_id == provider_id && slot.account_key.uuid == uuid {
         let title = format!("{} · {}", spec.info.short_name, locked.store.accounts[index].alias);
         #[cfg(desktop)]
         if let Some(main_win) = app.get_window("main") {
@@ -6870,14 +6870,14 @@ impl SessionManager {
     }
 
     #[cfg(target_os = "android")]
-    let reopen_workspace = proxy_mode_changed && locked.active_slot.as_ref().is_some_and(|slot| {
-      slot.account_key.provider_id == provider_id && slot.account_key.uuid == uuid
-    });
+    let rebind = locked.active_slot.as_ref().filter(|slot| {
+      proxy_mode_changed && slot.account_key.provider_id == provider_id && slot.account_key.uuid == uuid
+    }).map(|slot| (locked.store.accounts[index].clone(), slot.switch_seq, slot.view_instance_id));
     let snap = Self::snapshot_from_locked(&locked);
     drop(locked);
     #[cfg(target_os = "android")]
-    if reopen_workspace {
-      return self.open_workspace_account(app, provider_id.as_str(), &uuid).await;
+    if let Some((account, switch_seq, view_instance_id)) = rebind {
+      return Ok(self.rebind_android_workspace(app, account, switch_seq, view_instance_id).await);
     }
     if proxy_changed {
       let _ = self.sync_singbox_runtime(app).await;
@@ -18845,6 +18845,47 @@ impl SessionManager {
     }
   }
 
+  #[cfg(target_os = "android")]
+  async fn rebind_android_workspace(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    account: AccountRecord,
+    switch_seq: u64,
+    view_instance_id: u64,
+  ) -> ManagerSnapshot {
+    let mut locked = self.inner.lock().await;
+    let next_seq = switch_seq + 1;
+    if !locked.active_slot.as_ref().is_some_and(|slot| {
+      slot.switch_seq == switch_seq && slot.view_instance_id == view_instance_id
+    }) || self.current_seq.compare_exchange(switch_seq, next_seq, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+      return Self::snapshot_from_locked(&locked);
+    }
+    let next_view_id = self.view_counter.fetch_add(1, Ordering::SeqCst);
+    locked.active_slot = None;
+    locked.active_group_id = None;
+    locked.pending_external_auth = None;
+    locked.selected_provider_id = account.provider_id.clone();
+    locked.notice = None;
+    self.active_view_id.store(0, Ordering::SeqCst);
+    drop(locked);
+
+    // Reuse the Activity while replacing its WebView and applying the new route.
+    let result = self.open_mobile_session(
+      app, account, next_seq, next_view_id, false, Some(view_instance_id),
+    ).await;
+    let mut locked = self.inner.lock().await;
+    if self.current_seq.load(Ordering::SeqCst) == next_seq
+      && (result.is_err() || !locked.active_slot.as_ref().is_some_and(|slot| slot.switch_seq == next_seq))
+    {
+      let _ = crate::platform::mobile::close_active_session(app, next_seq).await;
+      locked.active_slot = None;
+      if locked.notice.is_none() {
+        locked.notice = Some("Akun gagal dimuat. Coba buka lagi dari daftar akun.".to_string());
+      }
+    }
+    Self::snapshot_from_locked(&locked)
+  }
+
   #[cfg(mobile)]
   async fn handle_mobile_event(
     self: &Arc<Self>,
@@ -18880,36 +18921,8 @@ impl SessionManager {
             self.emit_snapshot(app, &snapshot);
             return;
           };
-          let next_seq = switch_seq + 1;
-          if self.current_seq.compare_exchange(switch_seq, next_seq, Ordering::SeqCst, Ordering::SeqCst).is_err() {
-            return;
-          }
-          let next_view_id = self.view_counter.fetch_add(1, Ordering::SeqCst);
-          locked.active_slot = None;
-          locked.active_group_id = None;
-          locked.pending_external_auth = None;
-          locked.selected_provider_id = account.provider_id.clone();
-          locked.notice = None;
-          self.active_view_id.store(0, Ordering::SeqCst);
           drop(locked);
-
-          // Android reuses the Activity identified by the previous view. The
-          // selected slot still gets its own WebView and verified UUID profile.
-          let result = self.open_mobile_session(
-            app, account, next_seq, next_view_id, false, Some(view_instance_id),
-          ).await;
-          let mut locked = self.inner.lock().await;
-          if self.current_seq.load(Ordering::SeqCst) != next_seq { return; }
-          let opened = locked.active_slot.as_ref().is_some_and(|slot| slot.switch_seq == next_seq);
-          if result.is_err() || !opened {
-            let _ = crate::platform::mobile::close_active_session(app, next_seq).await;
-            locked.active_slot = None;
-            if locked.notice.is_none() {
-              locked.notice = Some("Akun gagal dimuat. Coba buka lagi dari daftar akun.".to_string());
-            }
-          }
-          let snapshot = Self::snapshot_from_locked(&locked);
-          drop(locked);
+          let snapshot = self.rebind_android_workspace(app, account, switch_seq, view_instance_id).await;
           self.emit_snapshot(app, &snapshot);
         } else if action == "proxy-on" || action == "proxy-off" {
           let Some(uuid) = uuid else { return; };
@@ -18930,13 +18943,12 @@ impl SessionManager {
               self.emit_snapshot(app, &snapshot);
             }
           }
-        } else if action == "add" || action == "settings" {
-          let provider_id = locked.active_slot.as_ref().map(|slot| slot.account_key.provider_id.clone());
+        } else if action == "settings" {
           self.hide_foreground_slot(app, switch_seq, &mut locked).await;
           let snapshot = Self::snapshot_from_locked(&locked);
           drop(locked);
           self.emit_snapshot(app, &snapshot);
-          let _ = app.emit("workspace-navigation", serde_json::json!({ "action": action, "providerId": provider_id }));
+          let _ = app.emit("workspace-navigation", serde_json::json!({ "action": action }));
         }
       }
       MobileSessionEvent::PageCommitVisible {
