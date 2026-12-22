@@ -10,6 +10,7 @@ on:
       - 'scripts/prepare-wg-android.mjs'
       - 'scripts/signing/**'
       - 'scripts/test-proton-download.mjs'
+      - 'scripts/test-blob-download.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,7 +23,7 @@ jobs:
       BUILD_TOOLS: 37.0.0
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_PROFILE_DEV_STRIP: debuginfo
-      APK_NAME: Muse-Workspace-0.7.4-Workspace-arm64-test.apk
+      APK_NAME: Muse-Workspace-0.7.5-Workspace-arm64-test.apk
     steps:
       - uses: actions/checkout@v7
         with:
@@ -47,6 +48,7 @@ jobs:
           workspaces: ./src-tauri -> target
       - run: npm ci
       - run: npm run test:proton-sync
+      - run: node --test scripts/test-blob-download.mjs
       - run: npm run tauri -- android init --ci --skip-targets-install
       - name: Create explicit debug signing key
         run: |

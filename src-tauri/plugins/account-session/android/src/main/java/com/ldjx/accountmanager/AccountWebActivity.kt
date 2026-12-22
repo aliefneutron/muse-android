@@ -2411,6 +2411,18 @@ class AccountWebActivity : AppCompatActivity() {
                     )
                 }
             }
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                val downloadOrigins = spec.allowedHosts
+                    .filter { it.matches(Regex("[a-zA-Z0-9.-]+")) }
+                    .flatMap { listOf("https://$it", "https://*.$it") }
+                    .toSet()
+                if (downloadOrigins.isNotEmpty()) {
+                    runCatching {
+                        val script = assets.open("workspace-blob-download.js").bufferedReader().use { it.readText() }
+                        WebViewCompat.addDocumentStartJavaScript(wv, script, downloadOrigins)
+                    }
+                }
+            }
             spec.timezoneInitScript?.takeIf { it.isNotBlank() }?.let { tzScript ->
                 if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                     runCatching {
@@ -2540,9 +2552,6 @@ class AccountWebActivity : AppCompatActivity() {
             return
         }
         val gen = activeSessionGeneration.get()
-        if (isPopup && popupOverlayRoot.visibility != View.VISIBLE && !url.startsWith("blob:", ignoreCase = true)) {
-            destroyPopupWebView()
-        }
         when {
             url.startsWith("blob:", ignoreCase = true) -> {
                 val defaultName = sanitizeDownloadFilename(
@@ -2552,6 +2561,7 @@ class AccountWebActivity : AppCompatActivity() {
                 startBlobDownload(view, gen, url, defaultName, mimeType, isPopup)
             }
             url.startsWith("data:", ignoreCase = true) -> {
+                if (isPopup && popupOverlayRoot.visibility != View.VISIBLE) destroyPopupWebView()
                 startDataDownload(gen, url, contentDisposition, mimeType)
             }
             url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true) -> {
@@ -2563,6 +2573,7 @@ class AccountWebActivity : AppCompatActivity() {
                 }.getOrNull()
                 val refererUrl = view.url
                 val effectiveUa = userAgent?.takeIf { it.isNotBlank() } ?: view.settings.userAgentString
+                if (isPopup && popupOverlayRoot.visibility != View.VISIBLE) destroyPopupWebView()
                 startHttpDownload(
                     sessionGen = gen,
                     spec = spec,
@@ -2763,9 +2774,12 @@ class AccountWebActivity : AppCompatActivity() {
                   const hintName = (last && Date.now() - last.ts < 15000 && (!last.url || last.url === blobUrl))
                     ? (last.name || '')
                     : '';
-                  const res = await fetch(blobUrl);
-                  if (!res.ok) throw new Error('HTTP ' + res.status);
-                  const blob = await res.blob();
+                  let blob = window.__maamTakeDownloadBlob?.(blobUrl);
+                  if (!blob) {
+                    const res = await fetch(blobUrl);
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    blob = await res.blob();
+                  }
                   const mime = blob.type || '';
                   bridge.beginBlobDownload(token, hintName, mime);
                   const chunkSize = 384 * 1024;
@@ -2785,7 +2799,7 @@ class AccountWebActivity : AppCompatActivity() {
                   bridge.finishBlobDownload(token, ${if (isPopup) "true" else "false"});
                 } catch (e) {
                   try {
-                    bridge.failBlobDownload(token, (e && e.message) ? String(e.message) : '读取 Blob 文件失败', ${if (isPopup) "true" else "false"});
+                    bridge.failBlobDownload(token, 'File sementara tidak bisa dibaca. Coba unduh ulang dari halaman akun.', ${if (isPopup) "true" else "false"});
                   } catch (_) {}
                 }
               })();
