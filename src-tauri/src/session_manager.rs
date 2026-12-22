@@ -18943,12 +18943,15 @@ impl SessionManager {
               self.emit_snapshot(app, &snapshot);
             }
           }
-        } else if action == "settings" {
+        } else if action == "add" || action == "edit" {
+          let Some(key) = locked.active_slot.as_ref().map(|slot| slot.account_key.clone()) else { return; };
           self.hide_foreground_slot(app, switch_seq, &mut locked).await;
           let snapshot = Self::snapshot_from_locked(&locked);
           drop(locked);
           self.emit_snapshot(app, &snapshot);
-          let _ = app.emit("workspace-navigation", serde_json::json!({ "action": action }));
+          let _ = app.emit("workspace-navigation", serde_json::json!({
+            "action": action, "providerId": key.provider_id.as_str(), "uuid": key.uuid,
+          }));
         }
       }
       MobileSessionEvent::PageCommitVisible {

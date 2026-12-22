@@ -89,6 +89,7 @@ class AccountWebActivity : AppCompatActivity() {
     private lateinit var workspaceReload: ImageButton
     private lateinit var workspaceToggle: ImageButton
     private lateinit var workspaceSettings: ImageButton
+    private lateinit var workspaceAdd: ImageButton
     private lateinit var workspaceExpand: ImageButton
     private lateinit var workspaceExit: ImageButton
     private var workspaceFullscreen = false
@@ -1233,6 +1234,7 @@ class AccountWebActivity : AppCompatActivity() {
         workspaceExit.visibility = if (split && workspaceFullscreen) View.VISIBLE else View.GONE
         workspaceToggle.visibility = if (split) View.VISIBLE else View.GONE
         workspaceSettings.visibility = if (split) View.VISIBLE else View.GONE
+        workspaceAdd.visibility = if (split) View.VISIBLE else View.GONE
         workspaceExpand.visibility = if (split) View.VISIBLE else View.GONE
         backBtn.visibility = if (split) View.GONE else View.VISIBLE
         refreshBtn.visibility = if (split) View.GONE else View.VISIBLE
@@ -1247,7 +1249,7 @@ class AccountWebActivity : AppCompatActivity() {
             workspaceToolbar.setBackgroundColor(if (dark) 0xFF171A29.toInt() else 0xFFF4F1FF.toInt())
             headerTitleView.setTextColor(if (dark) 0xFFF7F4FF.toInt() else 0xFF211536.toInt())
             val tint = ColorStateList.valueOf(if (dark) 0xFFECE6FB.toInt() else 0xFF4F386E.toInt())
-            listOf(workspaceBack, workspaceToggle, workspaceReload, workspaceExpand, workspaceSettings, workspaceExit)
+            listOf(workspaceBack, workspaceToggle, workspaceReload, workspaceExpand, workspaceSettings, workspaceAdd, workspaceExit)
                 .forEach { it.imageTintList = tint }
             workspaceToggle.contentDescription = if (workspacePanelVisible()) "Sembunyikan sidebar" else "Tampilkan sidebar"
             renderWorkspaceSidebar()
@@ -1275,6 +1277,7 @@ class AccountWebActivity : AppCompatActivity() {
             workspaceChecking = false
             setRefreshReady(false)
             workspaceSettings.isEnabled = false
+            workspaceAdd.isEnabled = false
             loadingView.visibility = View.VISIBLE
             headerTitleView.text = spec.workspaceSlots.firstOrNull { it.uuid == uuid }?.alias ?: "Muse"
             renderWorkspaceSidebar()
@@ -1351,7 +1354,7 @@ class AccountWebActivity : AppCompatActivity() {
                 button.isEnabled = workspaceRouteReady
             }
         }.apply { isEnabled = workspaceRouteReady && !workspaceChecking })
-        content.addView(workspaceSettingAction("Pengaturan aplikasi", primary, buttonColor) { dialog.dismiss(); requestWorkspaceAction("settings") })
+        content.addView(workspaceSettingAction("Pengaturan", primary, buttonColor) { dialog.dismiss(); requestWorkspaceAction("edit") })
         val panel = ScrollView(this).apply {
             background = GradientDrawable().apply { setColor(surface); cornerRadius = dp(18).toFloat() }
             clipToOutline = true
@@ -1486,6 +1489,7 @@ class AccountWebActivity : AppCompatActivity() {
             updateWorkspaceLayout()
         }
         workspaceExpand = workspaceButton(R.drawable.workspace_expand, "Layar penuh") { setWorkspaceFullscreen(true) }
+        workspaceAdd = workspaceButton(R.drawable.workspace_add, "Tambah akun") { requestWorkspaceAction("add") }
         workspaceSettings = workspaceButton(R.drawable.workspace_gear, "Setting akun") { showWorkspaceSettings() }
         topBar.addView(backBtn)
         topBar.addView(workspaceBack, LinearLayout.LayoutParams(dp(44), dp(48)))
@@ -1493,6 +1497,7 @@ class AccountWebActivity : AppCompatActivity() {
         topBar.addView(headerTitleView)
         topBar.addView(refreshBtn)
         topBar.addView(workspaceReload, LinearLayout.LayoutParams(dp(44), dp(48)))
+        topBar.addView(workspaceAdd, LinearLayout.LayoutParams(dp(44), dp(48)))
         topBar.addView(workspaceExpand, LinearLayout.LayoutParams(dp(44), dp(48)))
         topBar.addView(workspaceSettings, LinearLayout.LayoutParams(dp(44), dp(48)))
 
@@ -1721,6 +1726,7 @@ class AccountWebActivity : AppCompatActivity() {
         workspaceChecking = false
         workspacePendingUuid = null
         workspaceSettings.isEnabled = true
+        workspaceAdd.isEnabled = true
         if (!keepWorkspaceLayout) workspaceFullscreen = false
         backBtn.text = AccountSessionLanguage.text("← 账号", "← Accounts")
         refreshBtn.text = AccountSessionLanguage.text("刷新", "Refresh")

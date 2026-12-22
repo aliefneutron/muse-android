@@ -8489,6 +8489,36 @@ function render(): void {
   }
 }
 
+function openAddModalForProvider(providerId: ProviderId): Promise<void> {
+  return setModal({
+    kind: "add",
+    providerId,
+    draft: "",
+    proxyDraft: "",
+    proxyViaRelayDraft: false,
+    proxyPoolIdDraft: "",
+    proxyPoolNodeIdDraft: "",
+    timezoneDraft: "",
+    cookieDraft: "",
+  });
+}
+
+function openEditAccountModal(account: AccountRecord): Promise<void> {
+  return setModal({
+    kind: "rename",
+    account,
+    draft: account.autoAlias ? "" : account.alias,
+    proxyDraft: account.proxyUrl ?? "",
+    proxyViaRelayDraft: Boolean(account.proxyViaRelay),
+    proxyDisabledDraft: Boolean(account.proxyDisabled),
+    proxyPoolIdDraft: account.proxyPoolId ?? "",
+    proxyPoolNodeIdDraft: account.proxyPoolNodeId ?? "",
+    timezoneDraft: account.timezone ?? "",
+    cookieDraft: "",
+    lightweightChat: Boolean(account.lightweightChat),
+  });
+}
+
 function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   const openSyncModal = async () => {
     if (modal.kind !== "none") return;
@@ -8524,20 +8554,6 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       fileImportJsonDraft: "",
       fileImportPassDraft: "",
       importSummary: null,
-    });
-  };
-
-  const openAddModalForProvider = async (targetPid: ProviderId) => {
-    await setModal({
-      kind: "add",
-      providerId: targetPid,
-      draft: "",
-      proxyDraft: "",
-      proxyViaRelayDraft: false,
-      proxyPoolIdDraft: "",
-      proxyPoolNodeIdDraft: "",
-      timezoneDraft: "",
-      cookieDraft: "",
     });
   };
 
@@ -12209,21 +12225,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       const uuid = btn.dataset.renameUuid;
       const targetPid = resolveElementProviderId(btn, provider.id);
       const acc = state.accounts.find((a) => a.providerId === targetPid && a.uuid === uuid);
-      if (acc) {
-        await setModal({
-          kind: "rename",
-          account: acc,
-          draft: acc.autoAlias ? "" : acc.alias,
-          proxyDraft: acc.proxyUrl ?? "",
-          proxyViaRelayDraft: Boolean(acc.proxyViaRelay),
-          proxyDisabledDraft: Boolean(acc.proxyDisabled),
-          proxyPoolIdDraft: acc.proxyPoolId ?? "",
-          proxyPoolNodeIdDraft: acc.proxyPoolNodeId ?? "",
-          timezoneDraft: acc.timezone ?? "",
-          cookieDraft: "",
-          lightweightChat: Boolean(acc.lightweightChat),
-        });
-      }
+      if (acc) await openEditAccountModal(acc);
     });
   });
 
@@ -13955,10 +13957,17 @@ function groupModalVisualSignature(s: ManagerSnapshot): string {
 }
 
 async function bootstrap(): Promise<void> {
-  await listen<{ action: "settings" }>("workspace-navigation", (event) => {
-    if (event.payload.action === "settings") {
-      mobileTab = "me";
-      render();
+  await listen<{ action: "add" | "edit"; providerId: ProviderId; uuid: string }>("workspace-navigation", ({ payload }) => {
+    if (snapshot?.platform !== "android") return;
+    const account = snapshot.accounts.find((item) => isSameKey(payload, item));
+    if (!account) return;
+    mobileQuickMenuOpen = false;
+    if (payload.action === "add") {
+      mobileTab = "messages";
+      void openAddModalForProvider(account.providerId);
+    } else if (payload.action === "edit") {
+      mobileTab = "contacts";
+      void openEditAccountModal(account);
     }
   });
 
