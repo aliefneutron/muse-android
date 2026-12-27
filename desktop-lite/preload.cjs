@@ -4,6 +4,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('workspace', {
   state: () => ipcRenderer.invoke('workspace:state'),
+  startSync: address => ipcRenderer.invoke('workspace:sync-start', address),
+  stopSync: () => ipcRenderer.invoke('workspace:sync-stop'),
   add: (service, name) => ipcRenderer.invoke('workspace:add', service, name),
   open: id => ipcRenderer.invoke('workspace:open', id),
   portal: id => ipcRenderer.invoke('workspace:portal', id),

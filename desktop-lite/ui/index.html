@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <title>Muse Workspace PC</title>
   <link rel="stylesheet" href="style.css">
   <script src="renderer.js" defer></script>
@@ -62,6 +62,7 @@
       <button type="button" id="tab-proxy" role="tab" aria-controls="panel-proxy" data-setting="proxy">Proxy akun</button>
       <button type="button" id="tab-webshare" role="tab" aria-controls="panel-webshare" data-setting="webshare">Webshare</button>
       <button type="button" id="tab-proton" role="tab" aria-controls="panel-proton" data-setting="proton">Proton VPN</button>
+      <button type="button" id="tab-sync" role="tab" aria-controls="panel-sync" data-setting="sync">Sinkron Android</button>
     </div>
     <section class="settings-panel" id="panel-proxy" role="tabpanel" aria-labelledby="tab-proxy">
       <label class="setting-row"><span><strong>Gunakan proxy akun</strong><small>Pengaturan ini berlaku untuk akun terpilih.</small></span><input id="proxy-enabled" type="checkbox" aria-label="Gunakan proxy akun"></label>
@@ -79,6 +80,14 @@
       <div class="service-card"><div class="avatar proton-mark" aria-hidden="true">P</div><div><h3>Proton VPN</h3><p>Masuk ke akun Proton dan buka Downloads untuk mendapatkan konfigurasi WireGuard.</p></div></div>
       <div class="settings-actions"><button type="button" class="primary" data-portal="proton">Buka akun Proton</button><button type="button" id="proton-check">Cek IP akun</button></div>
       <div class="vpn-alt"><p>Jalankan VPN melalui klien Proton VPN atau impor file <code>.conf</code> ke WireGuard untuk Windows.</p><div class="settings-actions"><button type="button" data-portal="wireguard">Panduan WireGuard</button></div></div>
+    </section>
+    <section class="settings-panel" id="panel-sync" role="tabpanel" aria-labelledby="tab-sync" hidden>
+      <h3>Hubungkan Android</h3>
+      <p>Di Android, buka Profil → Sinkron PC, lalu pindai QR ini. Kedua aplikasi perlu terbuka di Wi-Fi yang sama.</p>
+      <img id="sync-qr" class="sync-qr" alt="QR untuk memasangkan Muse Workspace Android" hidden>
+      <label id="sync-address-label" class="proxy-field" hidden>Jaringan PC<select id="sync-address"></select></label>
+      <p id="sync-note" class="connection-note" role="status">Belum terhubung ke Android.</p>
+      <div class="settings-actions"><button type="button" class="primary" id="sync-start">Tampilkan QR</button><button type="button" id="sync-stop" hidden>Putuskan sinkronisasi</button></div>
     </section>
     <div class="settings-footer" id="account-actions"><button id="rename" type="button">Ubah nama akun</button><button id="remove" type="button">Hapus dari daftar</button></div>
   </dialog>

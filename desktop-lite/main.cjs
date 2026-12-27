@@ -9,6 +9,7 @@ const { randomUUID } = require('node:crypto');
 const { isIP } = require('node:net');
 const { spawn } = require('node:child_process');
 const { services, siteFor, portalFor, navigationKind, parseProxy, matchesProxyAuth, publicSlot } = require('./policy.cjs');
+const { DeviceSync } = require('./device-sync.cjs');
 
 const uiPath = path.join(__dirname, 'ui', 'index.html');
 const uiUrl = pathToFileURL(uiPath).href;
@@ -27,6 +28,7 @@ let phase = 'empty';
 let notice = '';
 let openQueue = Promise.resolve();
 let ipRequest;
+let deviceSync;
 const slotSessions = new Map();
 
 function readStore() {
@@ -67,6 +69,7 @@ function state() {
   return {
     slots: store.slots.map(publicSlot), selected: store.selected, phase, notice,
     portal: currentPortal ? { id: portal, name: currentPortal.name, host: new URL(currentPortal.url).hostname } : null,
+    deviceSync: deviceSync?.state() ?? { enabled: false, message: 'Belum terhubung ke Android.', lastSyncAt: 0 },
     services: Object.fromEntries(Object.entries(services).map(([id, { name, url, mark, color }]) => [id, { name, host: new URL(url).hostname, mark, color }])),
   };
 }
@@ -119,6 +122,75 @@ function proxyFor(slot) {
   try { text = safeStorage.decryptString(Buffer.from(slot.encryptedProxy, 'base64')); }
   catch { throw new Error('Proxy tersimpan tidak dapat dibuka. Tempel ulang URL melalui Setting.'); }
   return checkedProxy(text);
+}
+
+function allowedCookie(service, cookie) {
+  const host = String(cookie.domain ?? '').replace(/^\./, '').toLowerCase();
+  return siteFor(service)?.domains.some(domain => host === domain || host.endsWith('.' + domain));
+}
+
+async function exportDeviceAccounts() {
+  const accounts = [];
+  const accountCookies = {};
+  for (const slot of [...store.slots]) {
+    let proxyUrl = null;
+    if (slot.encryptedProxy) proxyUrl = safeStorage.decryptString(Buffer.from(slot.encryptedProxy, 'base64'));
+    accounts.push({
+      providerId: slot.service, uuid: slot.id, alias: slot.name, createdAtMs: slot.createdAtMs ?? 0,
+      autoAlias: false, proxyUrl, proxyDisabled: !slot.proxyEnabled, timezone: slot.timezone ?? null,
+      lightweightChat: false, authState: 'unknown',
+    });
+    const cookies = await getSession(slot.id).cookies.get({});
+    accountCookies[slot.service + ':' + slot.id] = cookies.filter(cookie => allowedCookie(slot.service, cookie)).map(cookie => ({
+      name: cookie.name, value: cookie.value, domain: cookie.domain, path: cookie.path, secure: cookie.secure,
+      httpOnly: cookie.httpOnly, sameSite: cookie.sameSite === 'unspecified' ? null : cookie.sameSite,
+      maxAgeSecs: cookie.session ? null : Math.max(0, Math.floor(cookie.expirationDate - Date.now() / 1000)),
+    }));
+  }
+  return { schemaVersion: 1, exportedAtMs: Date.now(), sourcePlatform: 'windows', accounts, accountCookies,
+    groupChats: [], externalAgents: [], cueDirectChats: [], customProviders: [], promptTemplates: [] };
+}
+
+async function importDeviceAccounts(changes) {
+  for (const change of changes) {
+    const incoming = change.account;
+    const existing = store.slots.find(slot => slot.id === incoming.uuid);
+    if (existing && existing.service !== incoming.providerId) throw new Error('UUID akun dimiliki layanan lain.');
+    if (change.metadataChanged && (existing || store.slots.length < 100)) {
+      const proxy = incoming.proxyUrl?.trim() || '';
+      if (proxy) checkedProxy(proxy);
+      const slot = {
+        ...existing, id: incoming.uuid, service: incoming.providerId, name: cleanName(incoming.alias),
+        proxyEnabled: Boolean(proxy && !incoming.proxyDisabled),
+        encryptedProxy: proxy ? safeStorage.encryptString(proxy).toString('base64') : null,
+        timezone: typeof incoming.timezone === 'string' ? incoming.timezone.slice(0, 64) : null,
+        createdAtMs: existing?.createdAtMs ?? incoming.createdAtMs ?? Date.now(),
+      };
+      saveStore({ ...store, slots: existing ? store.slots.map(item => item.id === slot.id ? slot : item) : [...store.slots, slot] });
+    }
+    if (!store.slots.some(slot => slot.id === incoming.uuid) || !change.cookiesChanged) continue;
+    const ses = getSession(incoming.uuid);
+    const incomingCookies = change.cookies.filter(cookie => allowedCookie(incoming.providerId, cookie));
+    if (!incomingCookies.length) continue;
+    const previous = (await ses.cookies.get({})).filter(cookie => allowedCookie(incoming.providerId, cookie));
+    for (const cookie of incomingCookies) {
+      const host = cookie.domain.replace(/^\./, '');
+      const secure = Boolean(cookie.secure || cookie.name.startsWith('__Host-') || cookie.name.startsWith('__Secure-'));
+      const details = { url: `${secure ? 'https' : 'http'}://${host}${cookie.path || '/'}`,
+        name: cookie.name, value: cookie.value, path: cookie.name.startsWith('__Host-') ? '/' : cookie.path || '/',
+        secure, httpOnly: Boolean(cookie.httpOnly) };
+      if (cookie.domain.startsWith('.') && !cookie.name.startsWith('__Host-')) details.domain = cookie.domain;
+      if (['lax', 'strict', 'no_restriction'].includes(cookie.sameSite)) details.sameSite = cookie.sameSite;
+      if (typeof cookie.maxAgeSecs === 'number') details.expirationDate = Date.now() / 1000 + Math.max(0, Math.min(cookie.maxAgeSecs, 365 * 86400));
+      await ses.cookies.set(details);
+    }
+    for (const cookie of previous) {
+      if (!incomingCookies.some(next => next.name === cookie.name && next.domain.replace(/^\./, '') === cookie.domain.replace(/^\./, '') && (next.path || '/') === cookie.path)) {
+        await ses.cookies.remove(`${cookie.secure ? 'https' : 'http'}://${cookie.domain.replace(/^\./, '')}${cookie.path}`, cookie.name);
+      }
+    }
+    await ses.cookies.flushStore();
+  }
 }
 
 function reportNavigation(entry, kind) {
@@ -318,10 +390,15 @@ function handle(name, action) {
 
 function addHandlers() {
   handle('state', state);
+  handle('sync-start', address => {
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('Penyimpanan aman Windows belum tersedia.');
+    return deviceSync.start({ address });
+  });
+  handle('sync-stop', () => deviceSync.stop());
   handle('add', async (service, name) => {
     if (!siteFor(service)) throw new Error('Layanan tidak dikenal.');
     if (store.slots.length >= 100) throw new Error('Daftar akun sudah penuh.');
-    const slot = { id: randomUUID(), name: cleanName(name), service, proxyEnabled: false, encryptedProxy: null };
+    const slot = { id: randomUUID(), name: cleanName(name), service, proxyEnabled: false, encryptedProxy: null, createdAtMs: Date.now() };
     saveStore({ ...store, slots: [...store.slots, slot] });
     await openSlot(slot.id);
   });
@@ -403,7 +480,17 @@ if (lock) {
     storeFile = path.join(app.getPath('userData'), 'accounts.json');
     try { fs.mkdirSync(path.dirname(storeFile), { recursive: true }); readStore(); }
     catch { dialog.showErrorBox('Muse Workspace PC', 'Data akun lokal tidak bisa dibaca. Profil browser tidak dihapus.'); app.quit(); return; }
+    deviceSync = new DeviceSync({
+      file: path.join(app.getPath('userData'), 'device-sync.bin'),
+      protect: value => safeStorage.encryptString(value),
+      unprotect: value => safeStorage.decryptString(value),
+      exportAccounts: exportDeviceAccounts, importAccounts: importDeviceAccounts, onState: publish,
+    });
     addHandlers();
     createWindow();
+    void deviceSync.start({ resume: true }).catch(() => {
+      deviceSync.message = 'Sinkronisasi belum tersambung. Buka Setting → Sinkron Android.';
+      publish();
+    });
   });
 }

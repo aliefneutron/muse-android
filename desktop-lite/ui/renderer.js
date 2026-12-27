@@ -83,6 +83,8 @@ function update(next) {
     }
   }
   snapshot = next;
+  $('sync-note').textContent = next.deviceSync?.message ?? 'Belum terhubung ke Android.';
+  $('sync-stop').hidden = !next.deviceSync?.enabled;
   const slot = selectedSlot();
   $('account-title').textContent = next.portal?.name ?? slot?.name ?? 'Pilih akun';
   $('host').textContent = next.portal?.host ?? (slot ? next.services[slot.service].host : '');
@@ -268,13 +270,45 @@ async function pasteProxy() {
 }
 $('paste-proxy').addEventListener('click', pasteProxy);
 $('portal-paste').addEventListener('click', pasteProxy);
+async function showSyncQr() {
+  if (pending) return;
+  pending = true;
+  $('sync-start').disabled = true;
+  $('sync-note').textContent = 'Menyiapkan QR…';
+  try {
+    const result = await api.startSync($('sync-address').value || undefined);
+    $('sync-qr').src = result.qrDataUrl;
+    $('sync-qr').hidden = false;
+    $('sync-note').textContent = result.message;
+    $('sync-stop').hidden = false;
+    $('sync-address').replaceChildren();
+    for (const network of result.addresses) $('sync-address').add(new Option(`${network.name} · ${network.address}`, network.address));
+    $('sync-address').value = result.address;
+    $('sync-address-label').hidden = result.addresses.length < 2;
+  } catch (error) { $('sync-note').textContent = errorText(error); }
+  finally { pending = false; $('sync-start').disabled = false; }
+}
+$('sync-start').addEventListener('click', showSyncQr);
+$('sync-address').addEventListener('change', showSyncQr);
+$('sync-stop').addEventListener('click', async () => {
+  if (pending) return;
+  pending = true;
+  $('sync-stop').disabled = true;
+  try {
+    await api.stopSync();
+    $('sync-qr').hidden = true;
+    $('sync-qr').removeAttribute('src');
+    $('sync-address-label').hidden = true;
+  } catch (error) { $('sync-note').textContent = errorText(error); }
+  finally { pending = false; $('sync-stop').disabled = false; }
+});
 for (const button of document.querySelectorAll('[data-setting]')) {
   button.addEventListener('click', () => settingsTab(button.dataset.setting));
   button.addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
     event.preventDefault();
-    const tabs = ['proxy', 'webshare', 'proton'];
-    const index = (tabs.indexOf(button.dataset.setting) + (event.key === 'ArrowLeft' ? 2 : 1)) % 3;
+    const tabs = ['proxy', 'webshare', 'proton', 'sync'];
+    const index = (tabs.indexOf(button.dataset.setting) + (event.key === 'ArrowLeft' ? tabs.length - 1 : 1)) % tabs.length;
     settingsTab(tabs[index]); $(`tab-${tabs[index]}`).focus();
   });
 }
