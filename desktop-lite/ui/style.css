@@ -13,23 +13,30 @@ body{overflow:hidden}.frame{height:100dvh;min-height:0;margin:0;border:0;border-
 .webshare-mark{--color:#82dfba}.proton-mark{--color:#bba3ff}
 
 .account-row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 3px;
 }
 .account-row .account {
   flex: 1;
   min-width: 0;
+  padding-right: 40px;
 }
 .account-row .account-text {
   flex: 1;
 }
 .account-remove {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
   display: grid;
   place-items: center;
-  flex: none;
-  width: 32px;
-  height: 36px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 22px;
+  line-height: 1;
   color: var(--muted);
 }
 .account-remove:hover {
@@ -39,13 +46,4 @@ body{overflow:hidden}.frame{height:100dvh;min-height:0;margin:0;border:0;border-
 .account-remove:disabled {
   opacity: .45;
   cursor: default;
-}
-.account-remove svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }

@@ -66,7 +66,7 @@ function renderAccounts() {
     remove.title = `Hapus ${slot.name}`;
     remove.setAttribute('aria-label', `Hapus ${slot.name} (${provider.name})`);
     remove.disabled = pending;
-    remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+    remove.textContent = '×';
     remove.addEventListener('click', () => removeAccount(slot.id));
     row.append(button, remove);
     list.append(row);
