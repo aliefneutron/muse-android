@@ -335,9 +335,7 @@ function addHandlers() {
     publish();
   });
   handle('remove', async id => {
-    const slot = slotFor(id);
-    const result = await dialog.showMessageBox(win, { type: 'question', message: `Hapus ${slot.name} dari daftar?`, detail: 'Profil lokal tetap disimpan.', buttons: ['Batal', 'Hapus dari daftar'], cancelId: 0, defaultId: 0 });
-    if (result.response !== 1) return;
+    slotFor(id);
     const wasSelected = store.selected === id;
     saveStore({ slots: store.slots.filter(item => item.id !== id), selected: wasSelected ? null : store.selected });
     if (wasSelected && !portal) { generation++; phase = 'empty'; notice = ''; await closeCurrent(); }

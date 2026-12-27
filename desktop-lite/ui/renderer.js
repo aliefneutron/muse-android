@@ -5,6 +5,7 @@ const api = window.workspace;
 let snapshot;
 let editingId = null;
 let settingsId = null;
+let deletingId = null;
 let pending = false;
 
 function errorText(error) {
@@ -13,7 +14,7 @@ function errorText(error) {
 
 function syncBounds() {
   const rect = $('canvas').getBoundingClientRect();
-  api.bounds({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }, $('editor').open || $('settings-dialog').open);
+  api.bounds({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }, $('editor').open || $('settings-dialog').open || $('delete-dialog').open);
 }
 
 function selectedSlot() {
@@ -67,7 +68,7 @@ function renderAccounts() {
     remove.setAttribute('aria-label', `Hapus ${slot.name} (${provider.name})`);
     remove.disabled = pending;
     remove.textContent = '×';
-    remove.addEventListener('click', () => removeAccount(slot.id));
+    remove.addEventListener('click', () => openDeleteDialog(slot.id));
     row.append(button, remove);
     list.append(row);
     if (hadFocus === slot.id) button.focus({ preventScroll: true });
@@ -213,23 +214,45 @@ $('rename').addEventListener('click', () => {
   const slot = selectedSlot(); if (!slot) return;
   $('settings-dialog').close(); openEditor(slot);
 });
-async function removeAccount(id) {
+function openDeleteDialog(id) {
+  if (pending || $('delete-dialog').open) return;
+  const slot = snapshot?.slots.find(item => item.id === id);
+  if (!slot) return;
+  deletingId = slot.id;
+  $('delete-account-name').textContent = `Hapus “${slot.name}” dari daftar?`;
+  $('delete-error').textContent = '';
+  $('delete-error').hidden = true;
+  $('delete-dialog').showModal();
+  $('delete-cancel').focus();
+  syncBounds();
+}
+
+async function confirmDeleteAccount() {
+  const id = deletingId;
   if (!id || pending) return;
   pending = true;
-  const controls = () => [$('remove'), ...document.querySelectorAll('[data-remove-slot-id]')];
+  const controls = () => [$('delete-confirm'), $('delete-cancel'), $('remove'), ...document.querySelectorAll('[data-remove-slot-id]')];
   for (const button of controls()) button.disabled = true;
+  $('delete-error').hidden = true;
   try {
     await api.remove(id);
+    $('delete-dialog').close();
     if (!selectedSlot() && $('settings-dialog').open) $('settings-dialog').close();
   } catch (error) {
-    if ($('settings-dialog').open) $('connection-note').textContent = errorText(error);
-    else showError(error);
+    $('delete-error').textContent = errorText(error);
+    $('delete-error').hidden = false;
   } finally {
     pending = false;
     for (const button of controls()) button.disabled = false;
   }
 }
-$('remove').addEventListener('click', () => removeAccount(settingsId));
+$('remove').addEventListener('click', () => openDeleteDialog(settingsId));
+$('delete-confirm').addEventListener('click', confirmDeleteAccount);
+$('delete-cancel').addEventListener('click', () => $('delete-dialog').close());
+$('delete-dialog').addEventListener('cancel', event => {
+  if (pending) event.preventDefault();
+});
+$('delete-dialog').addEventListener('close', () => { deletingId = null; });
 async function pasteProxy() {
   try {
     const url = await api.pasteProxy();
@@ -262,7 +285,7 @@ for (const button of document.querySelectorAll('[data-portal]')) {
     opening.catch(showError);
   });
 }
-for (const id of ['editor', 'settings-dialog']) $(id).addEventListener('close', syncBounds);
+for (const id of ['editor', 'settings-dialog', 'delete-dialog']) $(id).addEventListener('close', syncBounds);
 new ResizeObserver(syncBounds).observe($('canvas'));
 window.addEventListener('resize', syncBounds);
 api.onState(update);

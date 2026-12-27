@@ -82,5 +82,15 @@
     </section>
     <div class="settings-footer" id="account-actions"><button id="rename" type="button">Ubah nama akun</button><button id="remove" type="button">Hapus dari daftar</button></div>
   </dialog>
+  <dialog class="delete-dialog" id="delete-dialog" aria-labelledby="delete-heading" aria-describedby="delete-account-name delete-detail">
+    <h2 id="delete-heading">Hapus akun?</h2>
+    <p id="delete-account-name"></p>
+    <p id="delete-detail">Profil lokal tetap disimpan.</p>
+    <p class="form-error" id="delete-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button class="quiet" type="button" id="delete-cancel">Batal</button>
+      <button class="primary" type="button" id="delete-confirm">Hapus dari daftar</button>
+    </div>
+  </dialog>
 </body>
 </html>
