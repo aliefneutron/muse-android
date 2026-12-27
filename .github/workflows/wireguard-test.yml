@@ -22,7 +22,7 @@ jobs:
       NDK_VERSION: 28.2.13676358
       BUILD_TOOLS: 37.0.0
       CARGO_PROFILE_RELEASE_STRIP: debuginfo
-      APK_NAME: Muse-Workspace-0.7.5-Android-arm64.apk
+      APK_NAME: Muse-Workspace-0.7.6-Android-arm64.apk
     steps:
       - uses: actions/checkout@v7
         with:

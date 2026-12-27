@@ -4992,6 +4992,8 @@ pub struct SessionManager {
   store_mutation_version: AtomicU64,
   last_pushed_mutation_version: AtomicU64,
   webdav_sync_lock: tokio::sync::Mutex<()>,
+  #[cfg(target_os = "android")]
+  pc_sync: tokio::sync::Mutex<crate::pc_sync::PcSyncRuntime>,
   #[cfg(desktop)]
   download_counter: AtomicU64,
   #[cfg(desktop)]
@@ -5010,6 +5012,8 @@ pub struct SessionManager {
 
 impl SessionManager {
   pub fn new(app_data_dir: PathBuf) -> Self {
+    #[cfg(target_os = "android")]
+    let pc_sync = crate::pc_sync::PcSyncRuntime::load(&app_data_dir);
     let store_path = app_data_dir.join("accounts.json");
     let loaded = load_or_migrate_store(&store_path);
     crate::providers::sync_custom_providers(&loaded.store.custom_providers);
@@ -5042,6 +5046,8 @@ impl SessionManager {
       store_mutation_version: AtomicU64::new(0),
       last_pushed_mutation_version: AtomicU64::new(0),
       webdav_sync_lock: tokio::sync::Mutex::new(()),
+      #[cfg(target_os = "android")]
+      pc_sync: tokio::sync::Mutex::new(pc_sync),
       #[cfg(desktop)]
       download_counter: AtomicU64::new(1),
       #[cfg(desktop)]
@@ -5722,6 +5728,19 @@ impl SessionManager {
     }
 
     self.retry_pending_cleanups(app).await;
+
+    #[cfg(target_os = "android")]
+    {
+      let manager = Arc::clone(self);
+      let app_handle = app.clone();
+      tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(4));
+        loop {
+          interval.tick().await;
+          manager.sync_workspace_pc(&app_handle).await;
+        }
+      });
+    }
 
     let mgr_periodic = Arc::clone(self);
     let app_periodic = app.clone();
@@ -14459,11 +14478,143 @@ impl SessionManager {
     Ok((payload, cookie_account_count))
   }
 
+  #[cfg(target_os = "android")]
+  async fn workspace_pc_cycle(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    runtime: &mut crate::pc_sync::PcSyncRuntime,
+  ) -> Result<(), String> {
+    use crate::pc_sync::{account_fingerprint, cookie_fingerprint};
+    let pairing = runtime.link.pairing.clone().ok_or("Android belum dipasangkan ke PC.")?;
+    let (mut local, _) = self.build_sync_bundle_payload(app, true, None).await?;
+    local.accounts.retain(|account| account.provider_id.is_workspace_web());
+    local.account_cookies.retain(|key, _| local.accounts.iter().any(|a| format!("{}:{}", a.provider_id.as_str(), a.uuid) == *key));
+    local.group_chats.clear();
+    local.external_agents.clear();
+    local.cue_direct_chats.clear();
+    local.custom_providers.clear();
+    local.prompt_templates.clear();
+    let mut remote = crate::pc_sync::exchange(&pairing, &local).await?;
+    let mut records = std::collections::BTreeMap::new();
+    let mut cookies = std::collections::BTreeMap::new();
+    let mut changed = Vec::new();
+    for account in &remote.accounts {
+      let key = format!("{}:{}", account.provider_id.as_str(), account.uuid);
+      let record_hash = account_fingerprint(account);
+      let cookie_hash = cookie_fingerprint(remote.account_cookies.get(&key).map(Vec::as_slice).unwrap_or(&[]));
+      let metadata_changed = runtime.link.records.get(&key) != Some(&record_hash);
+      let cookies_changed = runtime.link.cookies.get(&key) != Some(&cookie_hash);
+      records.insert(key.clone(), record_hash);
+      cookies.insert(key.clone(), cookie_hash);
+      if metadata_changed || cookies_changed { changed.push((account.clone(), key, metadata_changed, cookies_changed)); }
+    }
+    if !changed.is_empty() {
+      let (current, _) = self.build_sync_bundle_payload(app, true, None).await?;
+      let mut accounts_to_import = Vec::new();
+      let mut cookies_to_import = std::collections::BTreeMap::new();
+      for (mut account, key, metadata_changed, cookies_changed) in changed {
+        let before = local.accounts.iter().find(|a| a.uuid == account.uuid && a.provider_id == account.provider_id);
+        let now = current.accounts.iter().find(|a| a.uuid == account.uuid && a.provider_id == account.provider_id);
+        // A local removal or edit during the exchange is sent on the next cycle.
+        if before.is_some() && now.is_none() { continue; }
+        let local_edited = before.map(account_fingerprint) != now.map(account_fingerprint);
+        let import_metadata = metadata_changed && !local_edited
+          && now.map(account_fingerprint).as_ref() != records.get(&key);
+        let before_cookies = cookie_fingerprint(local.account_cookies.get(&key).map(Vec::as_slice).unwrap_or(&[]));
+        let current_cookies = cookie_fingerprint(current.account_cookies.get(&key).map(Vec::as_slice).unwrap_or(&[]));
+        let import_cookies = cookies_changed && before_cookies == current_cookies
+          && Some(&current_cookies) != cookies.get(&key)
+          && remote.account_cookies.get(&key).is_some_and(|list| !list.is_empty());
+        if !import_metadata && !import_cookies { continue; }
+        if !import_metadata {
+          if let Some(existing) = now { account = existing.clone(); }
+        }
+        if import_cookies {
+          if let Some(list) = remote.account_cookies.remove(&key) { cookies_to_import.insert(key, list); }
+        }
+        accounts_to_import.push(account);
+      }
+      remote.accounts = accounts_to_import;
+      remote.account_cookies = cookies_to_import;
+      remote.group_chats.clear();
+      remote.external_agents.clear();
+      remote.cue_direct_chats.clear();
+      remote.custom_providers.clear();
+      remote.prompt_templates.clear();
+      if !remote.accounts.is_empty() {
+        let result = self.apply_sync_bundle_inner(app, remote, true, false).await?;
+        if result.summary.skipped_cookie_accounts > 0 { return Err("Sebagian sesi belum tersalin. Akan dicoba lagi.".into()); }
+      }
+    }
+    runtime.link.records = records;
+    runtime.link.cookies = cookies;
+    runtime.link.last_sync_at = now_ms();
+    runtime.status = crate::pc_sync::PcSyncStatus {
+      paired: true, connected: true, pc_name: pairing.name,
+      last_sync_at: runtime.link.last_sync_at, message: "Terhubung. Akun disinkronkan otomatis.".into(),
+    };
+    let directory = self.inner.lock().await.app_data_dir.clone();
+    crate::pc_sync::save(&directory, &runtime.link)?;
+    Ok(())
+  }
+
+  #[cfg(target_os = "android")]
+  pub async fn sync_workspace_pc(self: &Arc<Self>, app: &AppHandle) {
+    let mut runtime = self.pc_sync.lock().await;
+    if runtime.link.pairing.is_none() { return; }
+    if let Err(error) = self.workspace_pc_cycle(app, &mut runtime).await {
+      runtime.status.connected = false;
+      runtime.status.message = error;
+    }
+    let _ = app.emit("workspace-pc-sync", &runtime.status);
+  }
+
+  #[cfg(target_os = "android")]
+  pub async fn workspace_pc_status(&self) -> crate::pc_sync::PcSyncStatus {
+    self.pc_sync.lock().await.status.clone()
+  }
+
+  #[cfg(target_os = "android")]
+  pub async fn pair_workspace_pc(self: &Arc<Self>, app: &AppHandle, code: &str) -> Result<crate::pc_sync::PcSyncStatus, String> {
+    let pairing = crate::pc_sync::parse_pairing(code)?;
+    let mut locked = self.pc_sync.lock().await;
+    let mut candidate = crate::pc_sync::PcSyncRuntime {
+      link: crate::pc_sync::PcLink { pairing: Some(pairing), ..Default::default() },
+      status: crate::pc_sync::PcSyncStatus::default(),
+    };
+    self.workspace_pc_cycle(app, &mut candidate).await?;
+    *locked = candidate;
+    let _ = app.emit("workspace-pc-sync", &locked.status);
+    Ok(locked.status.clone())
+  }
+
+  #[cfg(target_os = "android")]
+  pub async fn disconnect_workspace_pc(&self, app: &AppHandle) -> Result<crate::pc_sync::PcSyncStatus, String> {
+    let mut runtime = self.pc_sync.lock().await;
+    let directory = self.inner.lock().await.app_data_dir.clone();
+    let empty = crate::pc_sync::PcLink::default();
+    crate::pc_sync::save(&directory, &empty)?;
+    runtime.link = empty;
+    runtime.status = crate::pc_sync::PcSyncStatus { message: "Sinkronisasi PC dinonaktifkan.".into(), ..Default::default() };
+    let _ = app.emit("workspace-pc-sync", &runtime.status);
+    Ok(runtime.status.clone())
+  }
+
   async fn apply_sync_bundle(
     self: &Arc<Self>,
     app: &AppHandle,
     payload: crate::sync_bundle::SyncBundlePayload,
     include_proxy: bool,
+  ) -> Result<ImportSyncBundleResponse, String> {
+    self.apply_sync_bundle_inner(app, payload, include_proxy, true).await
+  }
+
+  async fn apply_sync_bundle_inner(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    payload: crate::sync_bundle::SyncBundlePayload,
+    include_proxy: bool,
+    refresh_status: bool,
   ) -> Result<ImportSyncBundleResponse, String> {
     let mut added_accounts = 0usize;
     let mut updated_accounts = 0usize;
@@ -14564,9 +14715,16 @@ impl SessionManager {
           }
           if include_proxy && platform::SUPPORTS_ACCOUNT_PROXY && proxy_valid.is_some() {
             existing.proxy_url = proxy_valid;
+          } else if !refresh_status && include_proxy {
+            existing.proxy_url = None;
+          }
+          if !refresh_status {
+            existing.proxy_disabled = incoming.proxy_disabled;
           }
           if tz_valid.is_some() {
             existing.timezone = tz_valid;
+          } else if !refresh_status {
+            existing.timezone = None;
           }
           if existing.avatar_url.is_none() && incoming.avatar_url.is_some() {
             existing.avatar_url = incoming.avatar_url;
@@ -14851,13 +15009,14 @@ impl SessionManager {
           skipped_cookie_accounts, reason
         ));
       }
-      locked.notice = Some(notice);
+      locked.notice = if refresh_status { Some(notice) } else { None };
       Self::snapshot_from_locked(&locked)
     };
 
     self.emit_snapshot(app, &snap);
 
     for key in &refreshed_keys {
+      if !refresh_status { continue; }
       if key.provider_id.is_cue() {
         let _ = self.refresh_cue_account_status(app, &key.uuid).await;
       } else if key.provider_id.is_hark() || key.provider_id.is_muse() {

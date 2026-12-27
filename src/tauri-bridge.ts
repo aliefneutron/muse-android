@@ -1197,6 +1197,11 @@ function handleWebInvoke(cmd: string, rawArgs: Record<string, unknown> = {}): un
       const res: ScanQrResult = { content: "", cancelled: true };
       return res;
     }
+    case "workspace_pc_status":
+    case "disconnect_workspace_pc":
+      return { paired: false, connected: false, pcName: "", lastSyncAt: 0, message: "Belum terhubung ke PC." };
+    case "pair_workspace_pc":
+      throw new Error("Pemasangan QR tersedia di APK Muse Workspace Android.");
 
     case "pull_lan_sync_share":
     case "pull_webdav_sync": {

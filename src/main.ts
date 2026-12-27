@@ -166,8 +166,11 @@ async function refreshProxyHealth(providerId: ProviderId): Promise<void> {
 
 const ICON_PROXY_STATUS = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M2.3 8h11.4"/><path d="M8 2a8.6 8.6 0 0 1 2.4 6A8.6 8.6 0 0 1 8 14a8.6 8.6 0 0 1-2.4-6A8.6 8.6 0 0 1 8 2z"/></svg>`;
 
+type PcSyncStatus = { paired: boolean; connected: boolean; pcName: string; lastSyncAt: number; message: string };
+
 type ModalMode =
   | { kind: "none" }
+  | { kind: "pc-sync"; status: PcSyncStatus; busy?: boolean; error?: string }
   | ({ kind: "add"; providerId: ProviderId } & AccountDraft)
   | ({ kind: "rename"; account: AccountRecord } & AccountDraft)
   | { kind: "remove"; account: AccountRecord }
@@ -3898,6 +3901,22 @@ function formatGroupPickerHint(
 function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
   const platform = state.platform;
   if (modal.kind === "none") return "";
+  if (modal.kind === "pc-sync") {
+    return `<div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-title">Sinkron PC</div>
+        <p class="modal-desc">Buka Setting → Sinkron Android di PC, lalu pindai QR-nya. Hubungkan kedua perangkat ke Wi-Fi yang sama.</p>
+        <p class="modal-desc" id="pc-sync-status" role="status">${escapeHtml(modal.status.message)}${modal.status.pcName ? ` · ${escapeHtml(modal.status.pcName)}` : ""}</p>
+        <button id="pc-sync-scan" class="btn primary" type="button" ${modal.busy ? "disabled" : ""}>${ICON_QR_SCAN} ${modal.busy ? "Menghubungkan…" : "Pindai QR PC"}</button>
+        <p class="modal-hint">Akun dan sesi login yang didukung disalin otomatis saat kedua aplikasi terbuka. Sebagian layanan dapat meminta login ulang.</p>
+        ${modal.error ? `<div class="update-error-box" role="alert">${escapeHtml(modal.error)}</div>` : ""}
+        <div class="modal-footer">
+          <button id="pc-sync-disconnect" class="btn" type="button" ${!modal.status.paired ? "hidden" : ""} ${modal.busy ? "disabled" : ""}>Putuskan</button>
+          <button id="modal-cancel-btn" class="btn" type="button" ${modal.busy ? "disabled" : ""}>Tutup</button>
+        </div>
+      </div>
+    </div>`;
+  }
   if (modal.kind === "update") {
     return renderUpdateModal();
   }
@@ -5856,6 +5875,7 @@ function renderMobileQuickMenu(state: ManagerSnapshot): string {
       <button class="mobile-quick-item" data-quick-action="custom-provider" type="button">${ICON_PLUS}<span>Situs Web Kustom</span></button>
       ${supportsPool ? `<button class="mobile-quick-item" data-quick-action="proxy-pool" type="button">${ICON_PROXY_STATUS}<span>Kelola Proxy Pool</span></button>` : ""}
       ${state.platform === "android" ? `<button class="mobile-quick-item" data-quick-action="vpn" type="button">${ICON_PROXY_STATUS}<span>VPN WireGuard</span></button>` : ""}
+      ${state.platform === "android" ? `<button class="mobile-quick-item" data-quick-action="pc-sync" type="button">${ICON_QR_SCAN}<span>Sinkron PC</span></button>` : ""}
       <button class="mobile-quick-item" data-quick-action="sync" type="button">${ICON_SYNC}<span>Sinkronisasi Akun</span></button>
     </div>
   `;
@@ -6108,6 +6128,11 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
           </button></div>` : ""}
         <div class="me-section-title">Akun & Jaringan</div>
         <div class="me-section">
+          ${state.platform === "android" ? `<button id="workspace-pc-sync-btn" class="me-cell" type="button">
+            <span class="me-cell-icon">${ICON_QR_SCAN}</span>
+            <span class="me-cell-main"><span class="me-cell-label">Sinkron PC</span><span class="me-cell-sub">Pindai QR untuk sinkronisasi otomatis</span></span>
+            <span class="me-cell-arrow">›</span>
+          </button>` : ""}
           <button id="open-dashboard-btn" class="me-cell" type="button">
             <span class="me-cell-icon">${ICON_DASHBOARD}</span>
             <span class="me-cell-main">
@@ -8519,6 +8544,18 @@ function openEditAccountModal(account: AccountRecord): Promise<void> {
   });
 }
 
+async function openPcSyncModal(): Promise<void> {
+  await setModal({ kind: "pc-sync", status: {
+    paired: false, connected: false, pcName: "", lastSyncAt: 0, message: "Memeriksa sambungan PC…",
+  } });
+  const current = modal;
+  if (current.kind !== "pc-sync") return;
+  try {
+    current.status = await invoke<PcSyncStatus>("workspace_pc_status");
+  } catch { current.status.message = "Status belum tersedia. Gunakan Muse Workspace Android terbaru."; }
+  if (modal === current) render();
+}
+
 function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   const openSyncModal = async () => {
     if (modal.kind !== "none") return;
@@ -8677,6 +8714,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       } else if (action === "vpn") {
         try { await invoke<void>("open_workspace_vpn", { effectiveDark: effectiveTheme() === "dark" }); }
         catch { window.alert("Layar VPN tidak dapat dibuka. Coba lagi dari menu Profil."); }
+      } else if (action === "pc-sync") {
+        await openPcSyncModal();
       } else if (action === "sync") {
         await openSyncModal();
       }
@@ -10055,6 +10094,30 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   document.querySelector("#workspace-vpn-btn")?.addEventListener("click", async () => {
     try { await invoke<void>("open_workspace_vpn", { effectiveDark: effectiveTheme() === "dark" }); }
     catch { window.alert("Layar VPN tidak dapat dibuka. Coba lagi dari menu Profil."); }
+  });
+  document.querySelector("#workspace-pc-sync-btn")?.addEventListener("click", openPcSyncModal);
+  document.querySelector("#pc-sync-scan")?.addEventListener("click", async () => {
+    const current = modal;
+    if (current.kind !== "pc-sync" || current.busy) return;
+    current.busy = true;
+    current.error = undefined;
+    render();
+    try {
+      const scanned = await invoke<ScanQrResult>("scan_sync_qr_code");
+      if (modal !== current || scanned.cancelled) return;
+      current.status = await invoke<PcSyncStatus>("pair_workspace_pc", { code: scanned.content });
+    } catch (error) { current.error = String(error); }
+    finally { current.busy = false; if (modal === current) render(); }
+  });
+  document.querySelector("#pc-sync-disconnect")?.addEventListener("click", async () => {
+    const current = modal;
+    if (current.kind !== "pc-sync" || current.busy) return;
+    current.busy = true;
+    current.error = undefined;
+    render();
+    try { current.status = await invoke<PcSyncStatus>("disconnect_workspace_pc"); }
+    catch (error) { current.error = String(error); }
+    finally { current.busy = false; if (modal === current) render(); }
   });
   document.querySelector("#settings-btn")?.addEventListener("click", async () => {
     if (modal.kind !== "none") return;
@@ -13957,6 +14020,14 @@ function groupModalVisualSignature(s: ManagerSnapshot): string {
 }
 
 async function bootstrap(): Promise<void> {
+  await listen<PcSyncStatus>("workspace-pc-sync", ({ payload }) => {
+    if (modal.kind !== "pc-sync") return;
+    modal.status = payload;
+    const status = document.getElementById("pc-sync-status");
+    if (status) status.textContent = payload.message + (payload.pcName ? ` · ${payload.pcName}` : "");
+    const disconnect = document.getElementById("pc-sync-disconnect");
+    if (disconnect) disconnect.hidden = !payload.paired;
+  });
   await listen<{ action: "add" | "edit"; providerId: ProviderId; uuid: string }>("workspace-navigation", ({ payload }) => {
     if (snapshot?.platform !== "android") return;
     const account = snapshot.accounts.find((item) => isSameKey(payload, item));

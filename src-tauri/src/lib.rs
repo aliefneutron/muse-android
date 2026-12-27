@@ -14,6 +14,8 @@ mod singbox_sidecar;
 mod site_adapters;
 mod storage;
 mod sync_bundle;
+#[cfg(target_os = "android")]
+mod pc_sync;
 mod updater;
 
 use platform::ProxyTestResult;
@@ -1299,6 +1301,33 @@ async fn scan_sync_qr_code(
 }
 
 #[tauri::command]
+async fn workspace_pc_status(webview: tauri::Webview, mgr: State<'_, Arc<SessionManager>>) -> Result<serde_json::Value, String> {
+  if webview.label() != "manager" { return Err("Buka menu Profil untuk menghubungkan PC.".into()); }
+  #[cfg(target_os = "android")]
+  { serde_json::to_value(mgr.workspace_pc_status().await).map_err(|_| "Status PC tidak tersedia.".into()) }
+  #[cfg(not(target_os = "android"))]
+  { let _ = mgr; Err("Pemasangan QR ini tersedia di Android.".into()) }
+}
+
+#[tauri::command]
+async fn pair_workspace_pc(app: AppHandle, webview: tauri::Webview, mgr: State<'_, Arc<SessionManager>>, code: String) -> Result<serde_json::Value, String> {
+  if webview.label() != "manager" { return Err("Buka menu Profil untuk menghubungkan PC.".into()); }
+  #[cfg(target_os = "android")]
+  { serde_json::to_value(mgr.pair_workspace_pc(&app, &code).await?).map_err(|_| "Status PC tidak tersedia.".into()) }
+  #[cfg(not(target_os = "android"))]
+  { let _ = (app, mgr, code); Err("Pemasangan QR ini tersedia di Android.".into()) }
+}
+
+#[tauri::command]
+async fn disconnect_workspace_pc(app: AppHandle, webview: tauri::Webview, mgr: State<'_, Arc<SessionManager>>) -> Result<serde_json::Value, String> {
+  if webview.label() != "manager" { return Err("Buka menu Profil untuk menghubungkan PC.".into()); }
+  #[cfg(target_os = "android")]
+  { serde_json::to_value(mgr.disconnect_workspace_pc(&app).await?).map_err(|_| "Status PC tidak tersedia.".into()) }
+  #[cfg(not(target_os = "android"))]
+  { let _ = (app, mgr); Err("Pemasangan QR ini tersedia di Android.".into()) }
+}
+
+#[tauri::command]
 async fn test_webdav_sync(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -2050,6 +2079,9 @@ pub fn run() {
       stop_lan_sync_share,
       pull_lan_sync_share,
       scan_sync_qr_code,
+      workspace_pc_status,
+      pair_workspace_pc,
+      disconnect_workspace_pc,
       test_webdav_sync,
       push_webdav_sync,
       pull_webdav_sync,
