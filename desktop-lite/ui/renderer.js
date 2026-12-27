@@ -35,6 +35,8 @@ function renderAccounts() {
   }
   for (const slot of slots) {
     const provider = snapshot.services[slot.service];
+    const row = document.createElement('div');
+    row.className = 'account-row';
     const button = document.createElement('button');
     button.className = 'account';
     button.type = 'button';
@@ -55,7 +57,19 @@ function renderAccounts() {
     name.className = 'account-name'; name.textContent = slot.name;
     const service = document.createElement('span');
     service.className = 'account-service'; service.textContent = provider.name;
-    text.append(name, service); button.append(avatar, text); list.append(button);
+    text.append(name, service);
+    button.append(avatar, text);
+    const remove = document.createElement('button');
+    remove.className = 'account-remove';
+    remove.type = 'button';
+    remove.dataset.removeSlotId = slot.id;
+    remove.title = `Hapus ${slot.name}`;
+    remove.setAttribute('aria-label', `Hapus ${slot.name} (${provider.name})`);
+    remove.disabled = pending;
+    remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+    remove.addEventListener('click', () => removeAccount(slot.id));
+    row.append(button, remove);
+    list.append(row);
     if (hadFocus === slot.id) button.focus({ preventScroll: true });
   }
 }
@@ -82,8 +96,8 @@ function update(next) {
   $('notice').hidden = !$('notice').textContent;
   $('loading').hidden = next.phase !== 'loading';
   $('hero').hidden = next.phase !== 'empty' && next.phase !== 'error';
-  $('hero-title').textContent = next.phase === 'error' ? next.portal?.name ?? 'Panel akun' : 'Belum ada akun';
-  $('hero-text').textContent = next.phase === 'error' ? next.notice : 'Tambahkan akun Muse, Dola, Flow, atau ChatGPT.';
+  $('hero-title').textContent = next.phase === 'error' ? next.portal?.name ?? 'Panel akun' : next.slots.length ? 'Pilih akun' : 'Belum ada akun';
+  $('hero-text').textContent = next.phase === 'error' ? next.notice : next.slots.length ? 'Pilih akun di panel samping untuk membukanya.' : 'Tambahkan akun Muse, Dola, Flow, atau ChatGPT.';
   renderAccounts();
   syncBounds();
 }
@@ -199,15 +213,23 @@ $('rename').addEventListener('click', () => {
   const slot = selectedSlot(); if (!slot) return;
   $('settings-dialog').close(); openEditor(slot);
 });
-$('remove').addEventListener('click', async () => {
-  if (!settingsId || pending) return;
+async function removeAccount(id) {
+  if (!id || pending) return;
   pending = true;
+  const controls = () => [$('remove'), ...document.querySelectorAll('[data-remove-slot-id]')];
+  for (const button of controls()) button.disabled = true;
   try {
-    await api.remove(settingsId);
-    if (!selectedSlot()) $('settings-dialog').close();
-  } catch (error) { $('connection-note').textContent = errorText(error); }
-  finally { pending = false; }
-});
+    await api.remove(id);
+    if (!selectedSlot() && $('settings-dialog').open) $('settings-dialog').close();
+  } catch (error) {
+    if ($('settings-dialog').open) $('connection-note').textContent = errorText(error);
+    else showError(error);
+  } finally {
+    pending = false;
+    for (const button of controls()) button.disabled = false;
+  }
+}
+$('remove').addEventListener('click', () => removeAccount(settingsId));
 async function pasteProxy() {
   try {
     const url = await api.pasteProxy();

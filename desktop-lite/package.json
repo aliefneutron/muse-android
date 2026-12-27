@@ -1,7 +1,7 @@
 {
   "name": "muse-workspace-pc",
   "productName": "Muse Workspace PC",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "Aplikasi Windows untuk sesi AI terpisah per akun",
   "author": "Alief Neutron",

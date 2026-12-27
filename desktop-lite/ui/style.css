@@ -11,3 +11,41 @@
 
 body{overflow:hidden}.frame{height:100dvh;min-height:0;margin:0;border:0;border-radius:0;box-shadow:none}.host{font-variant-numeric:tabular-nums}.external-btn{min-height:34px;padding:5px 10px;background:#272b3e;border:1px solid #343950;white-space:nowrap;font-size:12px}.status-strip{padding:8px 16px;border-bottom:1px solid var(--edge);color:#e0ccff;background:#282139;font-size:13px;line-height:1.4}.hero{max-width:410px}.loading-copy{color:var(--muted);font-size:13px;margin-top:10px}.load-box{text-align:center}.load-box .spinner{margin:auto}.settings-footer{display:flex;gap:8px;padding:11px 20px 14px;border-top:1px solid var(--edge)}.settings-footer button{padding:6px 9px;font-size:13px}.settings-footer #remove{color:#eeb9c1;margin-left:auto}.settings-panel strong{color:var(--fg)}.form-error{color:#ffd0d6;font-size:13px;min-height:18px;margin-top:2px}.controls button:disabled{opacity:.45;cursor:default}dialog button:disabled{opacity:.55;cursor:default}.copy-note{color:var(--muted);font-size:12px;margin:5px 0 0}.connection-note{min-height:24px}.settings-panel .service-card p{margin-top:3px}.canvas:has(.hero[hidden]){background:#181b28}
 .webshare-mark{--color:#82dfba}.proton-mark{--color:#bba3ff}
+
+.account-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.account-row .account {
+  flex: 1;
+  min-width: 0;
+}
+.account-row .account-text {
+  flex: 1;
+}
+.account-remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 36px;
+  color: var(--muted);
+}
+.account-remove:hover {
+  color: #ffd0d6;
+  background: #59313f;
+}
+.account-remove:disabled {
+  opacity: .45;
+  cursor: default;
+}
+.account-remove svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
